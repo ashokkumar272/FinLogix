@@ -1,63 +1,227 @@
-# FinLogix - Personal Finance Management System
+# FinLogix
 
-![FinLogix Logo](https://img.shields.io/badge/FinLogix-Finance%20Management-blue?style=for-the-badge)
+![FinLogix](https://img.shields.io/badge/FinLogix-Personal%20Finance-blue?style=for-the-badge)
+![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react)
+![Flask](https://img.shields.io/badge/Flask-3.0-black?style=flat-square&logo=flask)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-12+-336791?style=flat-square&logo=postgresql)
 
-A comprehensive personal finance management application built with React (TypeScript) frontend and Flask backend. FinLogix helps users track expenses, manage budgets, analyze spending patterns, and make informed financial decisions with AI-powered insights.
+## Problem Statement
 
-## 🚀 Features
+Managing personal finances is hard. Most people lack visibility into where their money goes, have no easy way to categorize spending, and receive no actionable guidance on how to improve. FinLogix solves this by providing a single dashboard to track income and expenses, visualize spending trends over time, and receive AI-powered financial advice — all with real-time updates and voice memo support for on-the-go transaction logging.
 
-### Core Features
-- **User Authentication & Authorization**: Secure login/registration with JWT tokens
-- **Transaction Management**: Add, edit, and categorize income/expense transactions
-- **Real-time Dashboard**: Live updates using WebSocket connections
-- **Financial Analytics**: Visual charts and spending pattern analysis
-- **AI-Powered Insights**: Smart financial advice using Gemini AI
-- **Audio Memo Support**: Record and attach voice memos to transactions
-- **Multi-category Support**: Comprehensive expense and income categorization
-- **Responsive Design**: Mobile-first responsive UI with Tailwind CSS
+---
 
-### Advanced Features
-- **Role-based Access**: User and Admin role management
-- **Data Visualization**: Interactive charts with Chart.js
-- **Profile Management**: User profile and financial preferences
-- **Real-time Notifications**: Live updates and alerts
-- **Search & Filter**: Advanced transaction filtering and search
-- **Export/Import**: Data export capabilities
+## Screenshots
 
-## 🛠️ Tech Stack
+> **TODO:** Replace the placeholders below with actual screenshots.
+
+| Dashboard | Transactions | AI Insights |
+|-----------|-------------|-------------|
+| ![Dashboard screenshot](docs/screenshots/dashboard.png) | ![Transactions screenshot](docs/screenshots/transactions.png) | ![AI Insights screenshot](docs/screenshots/ai-insights.png) |
+
+---
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                         Browser                             │
+│              React 19 + TypeScript (port 3000)              │
+│         Tailwind CSS · Chart.js · React Router              │
+└───────────────────────────┬─────────────────────────────────┘
+                            │ HTTP/REST  +  WebSocket (Socket.IO)
+                            ▼
+┌─────────────────────────────────────────────────────────────┐
+│                      Flask 3.0 API                          │
+│                   Python (port 5000)                        │
+│                                                             │
+│  /api/auth      /api/transactions      /api/dashboard       │
+│  /api/ai        /api/admin             WebSocket events     │
+│                                                             │
+│  Flask-JWT-Extended · Flask-SocketIO · Flask-CORS           │
+└───────────┬─────────────────────────┬───────────────────────┘
+            │                         │
+            ▼                         ▼
+┌───────────────────┐     ┌───────────────────────────────────┐
+│   PostgreSQL DB   │     │         Gemini AI API             │
+│  (SQLAlchemy ORM) │     │  (generativelanguage.googleapis)  │
+└───────────────────┘     └───────────────────────────────────┘
+```
+
+**Key data flows:**
+- The frontend communicates with the backend via REST for CRUD operations and a persistent Socket.IO connection for real-time dashboard updates.
+- The backend uses SQLAlchemy to read/write from PostgreSQL and proxies AI requests to the Google Gemini API.
+- Audio memos are stored as files on the backend server and referenced by path in the database.
+
+---
+
+## Local Dev Setup
+
+### Prerequisites
+
+| Tool | Version |
+|------|---------|
+| Node.js | 16+ |
+| Python | 3.8+ |
+| PostgreSQL | 12+ |
+| npm | 8+ |
+| pip | latest |
+
+### 1. Clone the repo
+
+```bash
+git clone https://github.com/ashokkumar272/FinLogix.git
+cd FinLogix
+```
+
+### 2. Database
+
+```sql
+CREATE DATABASE finlogix_dev;
+-- If your user is not 'postgres', adjust accordingly
+GRANT ALL PRIVILEGES ON DATABASE finlogix_dev TO postgres;
+```
+
+### 3. Backend
+
+```bash
+cd backend
+python -m venv venv
+source venv/bin/activate        # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Create `backend/.env`:
+
+```env
+# Flask
+FLASK_ENV=development
+SECRET_KEY=change-me-in-production
+
+# JWT
+JWT_SECRET_KEY=change-me-in-production
+
+# Database (choose one)
+DEV_DATABASE_URL=postgresql://postgres:your_password@localhost/finlogix_dev
+
+# Gemini AI
+GEMINI_API_KEY=your-gemini-api-key
+# Optional — defaults to gemini-2.0-flash endpoint
+# GEMINI_API_URL=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent
+
+# Server
+PORT=5000
+```
+
+Initialize the database and start the server:
+
+```bash
+python setup.py          # or: python -c "from app import create_app, db; app=create_app(); app.app_context().push(); db.create_all()"
+python main.py
+```
+
+The API will be available at `http://localhost:5000`.
+
+### 4. Frontend
+
+```bash
+cd frontend
+npm install
+npm start
+```
+
+The app will open at `http://localhost:3000`.
+
+### Environment Variables Reference
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `FLASK_ENV` | No | `development` | Flask environment (`development` / `production`) |
+| `SECRET_KEY` | **Yes** | insecure default | Flask session secret |
+| `JWT_SECRET_KEY` | **Yes** | insecure default | JWT signing secret |
+| `DEV_DATABASE_URL` | **Yes** (dev) | — | PostgreSQL connection string for development |
+| `PROD_DATABASE_URL` | **Yes** (prod) | — | PostgreSQL connection string for production |
+| `GEMINI_API_KEY` | **Yes** | — | Google Gemini API key for AI insights |
+| `GEMINI_API_URL` | No | Gemini 2.0 Flash endpoint | Override Gemini API endpoint |
+| `PORT` | No | `5000` | Port the Flask server listens on |
+
+---
+
+## Deployment Notes
 
 ### Frontend
-- **React 19** with TypeScript
-- **React Router Dom** for routing
-- **Tailwind CSS** for styling
-- **Chart.js** with react-chartjs-2 for data visualization
-- **Axios** for API communication
-- **Context API** for state management
+
+Build a production bundle and serve the static files via any web server (Nginx, Vercel, Netlify, S3+CloudFront, etc.):
+
+```bash
+cd frontend
+npm run build          # outputs to frontend/build/
+```
+
+Set the `REACT_APP_API_URL` environment variable (or update `src/services/api.ts`) to point to your production backend URL before building.
 
 ### Backend
-- **Flask 3.0** with Python
-- **SQLAlchemy** for ORM
-- **PostgreSQL** database
-- **Flask-JWT-Extended** for authentication
-- **Flask-SocketIO** for real-time communication
-- **Gemini AI API** for financial insights
-- **Flask-CORS** for cross-origin requests
 
-### Development Tools
-- **TypeScript** for type safety
-- **ESLint** for code linting
-- **Jest** for testing
-- **Webpack** (via Create React App)
+1. Set all required environment variables on the server (use `PROD_DATABASE_URL` instead of `DEV_DATABASE_URL`).
+2. Run with a production WSGI server. Because FinLogix uses Socket.IO + eventlet, use:
 
-## 📁 Project Structure
+```bash
+pip install gunicorn
+gunicorn --worker-class eventlet -w 1 -b 0.0.0.0:${PORT:-5000} main:app
+```
+
+> **Note:** Socket.IO requires a single worker when using eventlet. For horizontal scaling, configure a Redis adapter (`flask-socketio` supports this via `message_queue`).
+
+3. Serve the `frontend/build/` static files either from the same server (e.g., Nginx reverse-proxy) or a CDN.
+
+### Nginx Reverse-Proxy Example
+
+```nginx
+server {
+    listen 80;
+    server_name yourdomain.com;
+
+    # Serve React build
+    location / {
+        root /var/www/finlogix/frontend/build;
+        try_files $uri /index.html;
+    }
+
+    # Proxy API & WebSocket to Flask
+    location /api/ {
+        proxy_pass http://127.0.0.1:5000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    location /socket.io/ {
+        proxy_pass http://127.0.0.1:5000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+}
+```
+
+### Creating an Admin User
+
+```bash
+cd backend
+source venv/bin/activate
+flask --app main create-admin
+```
+
+---
+
+## Project Structure
 
 ```
 FinLogix/
 ├── backend/
 │   ├── app/
-│   │   ├── __init__.py
-│   │   ├── config.py
-│   │   ├── socketio_events.py
+│   │   ├── __init__.py          # App factory
+│   │   ├── config.py            # Config classes (dev / prod / test)
+│   │   ├── socketio_events.py   # WebSocket event handlers
 │   │   ├── models/
 │   │   │   ├── user.py
 │   │   │   └── transaction.py
@@ -70,287 +234,58 @@ FinLogix/
 │   │   └── utils/
 │   │       └── auth_utils.py
 │   ├── main.py
-│   ├── requirements.txt
-│   ├── create_db.py
-│   └── audio_memos/
+│   └── requirements.txt
 ├── frontend/
 │   ├── src/
 │   │   ├── components/
-│   │   │   ├── Navbar.tsx
-│   │   │   ├── TransactionList.tsx
-│   │   │   ├── TransactionModal.tsx
-│   │   │   ├── AudioRecorder.tsx
-│   │   │   └── ...
-│   │   ├── pages/
-│   │   │   ├── Dashboard.tsx
-│   │   │   ├── Transactions.tsx
-│   │   │   ├── Login.tsx
-│   │   │   └── ...
 │   │   ├── contexts/
-│   │   │   └── AuthContext.tsx
+│   │   ├── pages/
 │   │   ├── services/
-│   │   │   ├── api.ts
-│   │   │   ├── authService.ts
-│   │   │   └── ...
 │   │   └── types/
-│   │       ├── user.ts
-│   │       └── transaction.ts
 │   ├── package.json
 │   └── tailwind.config.js
 └── README.md
 ```
 
-## 🚦 Prerequisites
+---
 
-Before running this project, make sure you have the following installed:
+## API Overview
 
-- **Node.js** (v16 or higher)
-- **Python** (v3.8 or higher)
-- **PostgreSQL** (v12 or higher)
-- **npm** or **yarn**
-- **pip** (Python package manager)
-
-## 🔧 Installation & Setup
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/yourusername/finlogix.git
-cd finlogix
-```
-
-### 2. Database Setup
-
-1. Install PostgreSQL and create a database:
-```sql
-CREATE DATABASE finlogix_dev;
-CREATE USER postgres WITH ENCRYPTED PASSWORD 'your_password';
-GRANT ALL PRIVILEGES ON DATABASE finlogix_dev TO postgres;
-```
-
-2. Update the database connection string in `backend/app/config.py`
-
-### 3. Backend Setup
-
-1. Navigate to the backend directory:
-```bash
-cd backend
-```
-
-2. Create a virtual environment:
-```bash
-python -m venv venv
-```
-
-3. Activate the virtual environment:
-```bash
-# Windows
-venv\Scripts\activate
-
-# macOS/Linux
-source venv/bin/activate
-```
-
-4. Install dependencies:
-```bash
-pip install -r requirements.txt
-```
-
-5. Set up environment variables:
-Create a `.env` file in the backend directory:
-```env
-SECRET_KEY=your-super-secret-key-here
-JWT_SECRET_KEY=your-jwt-secret-key-here
-DATABASE_URL=postgresql://postgres:your_password@localhost/finlogix_dev
-GEMINI_API_KEY=your-gemini-api-key
-FLASK_ENV=development
-```
-
-6. Initialize the database:
-```bash
-python create_db.py
-```
-
-7. Run the backend server:
-```bash
-python main.py
-```
-
-The backend will start on `http://localhost:5000`
-
-### 4. Frontend Setup
-
-1. Navigate to the frontend directory:
-```bash
-cd frontend
-```
-
-2. Install dependencies:
-```bash
-npm install
-```
-
-3. Start the development server:
-```bash
-npm start
-```
-
-The frontend will start on `http://localhost:3000`
-
-## 🎯 Usage
-
-### User Registration & Authentication
-1. Navigate to `http://localhost:3000`
-2. Click "Sign Up" to create a new account
-3. Fill in your details and register
-4. Login with your credentials
-
-### Managing Transactions
-1. **Add Transaction**: Click "Add Transaction" from the dashboard
-2. **Categories**: Choose from predefined income/expense categories
-3. **Audio Memos**: Record voice notes for transactions
-4. **Edit/Delete**: Manage existing transactions from the transactions page
-
-### Dashboard Features
-1. **Overview**: View total income, expenses, and balance
-2. **Charts**: Analyze spending patterns with interactive charts
-3. **Recent Transactions**: Quick view of latest financial activities
-4. **AI Insights**: Get personalized financial advice
-
-### Profile Management
-1. **User Profile**: Update personal information
-2. **Financial Preferences**: Set budget goals and categories
-3. **Security**: Change password and security settings
-
-## 🔌 API Endpoints
-
-### Authentication
-- `POST /api/auth/register` - User registration
-- `POST /api/auth/login` - User login
-- `POST /api/auth/logout` - User logout
-- `GET /api/auth/profile` - Get user profile
-
-### Transactions
-- `GET /api/transactions` - Get all transactions
-- `POST /api/transactions` - Create new transaction
-- `PUT /api/transactions/:id` - Update transaction
-- `DELETE /api/transactions/:id` - Delete transaction
-
-### Dashboard
-- `GET /api/dashboard/summary` - Get dashboard summary
-- `GET /api/dashboard/charts` - Get chart data
-
-### AI Insights
-- `POST /api/ai/analyze` - Get AI financial analysis
-- `POST /api/ai/advice` - Get personalized advice
-
-## 🎨 UI/UX Features
-
-- **Modern Design**: Clean, professional interface with Tailwind CSS
-- **Dark Theme**: Elegant dark mode for better user experience
-- **Responsive Layout**: Mobile-first design that works on all devices
-- **Interactive Charts**: Dynamic data visualization
-- **Real-time Updates**: Live data updates via WebSocket
-- **Loading States**: Smooth loading animations and states
-- **Error Handling**: User-friendly error messages and validation
-
-## 🔐 Security Features
-
-- **JWT Authentication**: Secure token-based authentication
-- **Password Hashing**: Bcrypt password encryption
-- **Input Validation**: Server-side and client-side validation
-- **CORS Protection**: Cross-origin request security
-- **SQL Injection Prevention**: Parameterized queries with SQLAlchemy
-- **XSS Protection**: Input sanitization and output encoding
-
-## 📊 Database Schema
-
-### Users Table
-- id (Primary Key)
-- name, email, password_hash
-- role (user/admin)
-- financial_profile (income_type, monthly_income, etc.)
-- created_at, updated_at
-
-### Transactions Table
-- id (Primary Key)
-- user_id (Foreign Key)
-- amount, type (income/expense)
-- category, description
-- audio_memo_path
-- created_at, updated_at
-
-## 🧪 Testing
-
-### Frontend Testing
-```bash
-cd frontend
-npm test
-```
-
-### Backend Testing
-```bash
-cd backend
-python -m pytest tests/
-```
-
-## 🚀 Deployment
-
-### Frontend (Build)
-```bash
-cd frontend
-npm run build
-```
-
-### Backend (Production)
-1. Set environment variables for production
-2. Use a production WSGI server like Gunicorn:
-```bash
-gunicorn -w 4 -b 0.0.0.0:5000 main:app
-```
-
-### Docker Deployment
-```bash
-# Build and run with Docker Compose
-docker-compose up -d
-```
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## 📝 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🆘 Support
-
-For support, email support@finlogix.com or open an issue on GitHub.
-
-## 🔮 Future Features
-
-- **Mobile App**: React Native mobile application
-- **Bank Integration**: Connect with bank accounts via APIs
-- **Investment Tracking**: Stock and crypto portfolio management
-- **Goal Setting**: Financial goals and milestone tracking
-- **Notification System**: Email/SMS notifications for budgets
-- **Multi-currency Support**: Support for different currencies
-- **Data Export**: CSV/PDF export functionality
-- **Automated Categorization**: AI-powered transaction categorization
-
-## 📈 Version History
-
-- **v1.0.0** - Initial release with core features
-- **v1.1.0** - Added AI insights and audio memos
-- **v1.2.0** - Enhanced dashboard and charts
-- **v1.3.0** - Real-time updates with WebSocket
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/auth/register` | Register a new user |
+| POST | `/api/auth/login` | Login and receive JWT tokens |
+| GET | `/api/auth/profile` | Get current user profile |
+| GET | `/api/transactions` | List transactions (paginated) |
+| POST | `/api/transactions` | Create a transaction |
+| PUT | `/api/transactions/:id` | Update a transaction |
+| DELETE | `/api/transactions/:id` | Delete a transaction |
+| GET | `/api/dashboard/summary` | Income / expense / balance totals |
+| GET | `/api/dashboard/charts` | Chart data for analytics |
+| POST | `/api/ai/analyze` | Get AI-powered spending analysis |
+| POST | `/api/ai/advice` | Get personalized financial advice |
 
 ---
 
-**Built with ❤️ by the FinLogix Team**
+## Tech Stack
 
-For more information, visit our [documentation](https://docs.finlogix.com) or check out our [demo](https://demo.finlogix.com).
+| Layer | Technology |
+|-------|-----------|
+| Frontend | React 19, TypeScript, Tailwind CSS, Chart.js, React Router 7 |
+| Backend | Flask 3.0, Flask-SQLAlchemy, Flask-JWT-Extended, Flask-SocketIO |
+| Database | PostgreSQL 12+ |
+| AI | Google Gemini 2.0 Flash |
+| Real-time | Socket.IO (eventlet) |
+
+---
+
+## Contributing
+
+1. Fork the repository.
+2. Create a feature branch: `git checkout -b feature/your-feature`
+3. Commit your changes: `git commit -m 'feat: add your feature'`
+4. Push and open a Pull Request.
+
+## License
+
+MIT — see [LICENSE](LICENSE) for details.
