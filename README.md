@@ -71,13 +71,14 @@ PORT=5000
 Initialize the database and start the server:
 
 ```bash
-python setup.py
 python main.py
 ```
 
 The API will be available at `http://localhost:5000`.
 
 ### 4. Frontend
+
+Open a second terminal at the repository root.
 
 ```bash
 cd frontend
