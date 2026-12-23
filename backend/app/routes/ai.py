@@ -10,6 +10,7 @@ import calendar
 import requests
 import json
 import os
+import time
 
 ai_bp = Blueprint('ai', __name__)
 
@@ -196,10 +197,10 @@ def get_budget_suggestions():
         avg_monthly_expenses = sum(monthly_expenses) / len(monthly_expenses) if monthly_expenses else 0
         
         # Calculate category averages
-        category_averages = db.session.query(
-            Transaction.category,
-            func.avg(func.sum(Transaction.amount)).label('avg_amount'
-        )).filter(
+        monthly_category_subq = db.session.query(
+            Transaction.category.label('category'),
+            func.sum(Transaction.amount).label('monthly_total')
+        ).filter(
             and_(
                 Transaction.user_id == user.id,
                 Transaction.type == TransactionType.EXPENSE,
@@ -209,7 +210,12 @@ def get_budget_suggestions():
             Transaction.category,
             extract('year', Transaction.created_at),
             extract('month', Transaction.created_at)
-        ).group_by(Transaction.category).all()
+        ).subquery()
+
+        category_averages = db.session.query(
+            monthly_category_subq.c.category,
+            func.avg(monthly_category_subq.c.monthly_total).label('avg_amount')
+        ).group_by(monthly_category_subq.c.category).all()
         
         # Calculate target budget
         target_total_expenses = avg_monthly_income * (100 - target_savings_rate) / 100
@@ -229,25 +235,29 @@ def get_budget_suggestions():
             })
             
             # Suggest category-wise reductions
-            total_category_spending = sum(avg for _, avg in category_averages)
+            total_category_spending = sum(float(avg) for _, avg in category_averages)
             for category, avg_amount in category_averages:
-                proportion = avg_amount / total_category_spending if total_category_spending > 0 else 0
+                avg_amount_float = float(avg_amount)
+                proportion = avg_amount_float / total_category_spending if total_category_spending > 0 else 0
                 suggested_budget = target_total_expenses * proportion
                 category_budgets[category.value] = suggested_budget
                 
-                if avg_amount > suggested_budget:
-                    reduction = avg_amount - suggested_budget
+                if avg_amount_float > suggested_budget:
+                    reduction = avg_amount_float - suggested_budget
                     suggestions.append({
                         'type': 'category_reduction',
                         'category': category.value,
-                        'current_average': avg_amount,
+                        'current_average': avg_amount_float,
                         'suggested_budget': suggested_budget,
                         'reduction_needed': reduction,
                         'message': f'Consider reducing {category.value} spending by ${reduction:.2f} per month.'
                     })
         else:
             # Already meeting savings goal
-            current_savings_rate = ((avg_monthly_income - avg_monthly_expenses) / avg_monthly_income) * 100
+            current_savings_rate = (
+                ((avg_monthly_income - avg_monthly_expenses) / avg_monthly_income) * 100
+                if avg_monthly_income > 0 else 0.0
+            )
             suggestions.append({
                 'type': 'success',
                 'message': f'Great job! You\'re already saving {current_savings_rate:.1f}% of your income.',
@@ -256,7 +266,7 @@ def get_budget_suggestions():
             
             # Provide maintenance budgets
             for category, avg_amount in category_averages:
-                category_budgets[category.value] = avg_amount * 1.1  # 10% buffer
+                category_budgets[category.value] = float(avg_amount) * 1.1  # 10% buffer
         
         return jsonify({
             'suggestions': suggestions,
@@ -467,10 +477,12 @@ def get_personalized_advice():
         }
         
         # Generate AI advice using Gemini
-        ai_advice = generate_gemini_advice(analysis_data)
+        ai_advice, ai_meta = generate_gemini_advice(analysis_data, return_meta=True)
         
         return jsonify({
             'advice': ai_advice,
+            'ai_source': ai_meta.get('source'),
+            'ai_model': ai_meta.get('model'),
             'data_summary': {
                 'monthly_income': float(monthly_income),
                 'monthly_budget_goal': monthly_budget_goal,
@@ -483,16 +495,119 @@ def get_personalized_advice():
     except Exception as e:
         return jsonify({'error': 'Internal server error'}), 500
 
-def generate_gemini_advice(data):
-    """Generate personalized advice using Gemini AI API"""
+def extract_gemini_text(result):
+    """Extract text output from Gemini Interactions API (or legacy generateContent) responses."""
+    if not isinstance(result, dict):
+        return None
+
+    if isinstance(result.get('output_text'), str) and result['output_text'].strip():
+        return result['output_text'].strip()
+
+    text_chunks = []
+
+    # Interactions API: 'outputs' format
+    outputs = result.get('outputs')
+    if isinstance(outputs, list):
+        for item in outputs:
+            if not isinstance(item, dict):
+                continue
+            if item.get('type') == 'thought':
+                continue
+            if isinstance(item.get('text'), str) and item['text'].strip():
+                text_chunks.append(item['text'].strip())
+        if text_chunks:
+            return '\n'.join(text_chunks)
+
+    # Interactions API: 'steps' format
+    steps = result.get('steps')
+    if isinstance(steps, list):
+        for step in steps:
+            if not isinstance(step, dict):
+                continue
+            step_type = step.get('step_type') or step.get('type')
+            if step_type == 'thought':
+                continue
+            content = step.get('content')
+            if isinstance(content, list):
+                for block in content:
+                    if isinstance(block, dict) and block.get('type') != 'thought':
+                        if isinstance(block.get('text'), str) and block['text'].strip():
+                            text_chunks.append(block['text'].strip())
+            elif isinstance(content, dict):
+                for part in content.get('parts', []):
+                    if isinstance(part, dict) and part.get('type') != 'thought' and not part.get('thought'):
+                        if isinstance(part.get('text'), str) and part['text'].strip():
+                            text_chunks.append(part['text'].strip())
+                if isinstance(content.get('text'), str) and content['text'].strip():
+                    text_chunks.append(content['text'].strip())
+            elif isinstance(content, str) and content.strip():
+                text_chunks.append(content.strip())
+        if text_chunks:
+            return '\n'.join(text_chunks)
+
+    # Legacy generateContent: 'candidates' format
+    candidates = result.get('candidates')
+    if isinstance(candidates, list) and candidates:
+        parts = candidates[0].get('content', {}).get('parts', [])
+        for part in parts:
+            if isinstance(part, dict) and not part.get('thought'):
+                if isinstance(part.get('text'), str) and part['text'].strip():
+                    text_chunks.append(part['text'].strip())
+        if text_chunks:
+            return '\n'.join(text_chunks)
+
+    return None
+
+
+def parse_advice_text(generated_text):
+    """Parse raw model text into up to 3 clean advice bullet strings."""
+    try:
+        advice_list = json.loads(generated_text)
+        if isinstance(advice_list, list) and advice_list:
+            return [str(item).strip() for item in advice_list if str(item).strip()][:3]
+    except json.JSONDecodeError:
+        pass
+
+    advice_lines = []
+    for line in generated_text.split('\n'):
+        line = line.strip()
+        if not line:
+            continue
+        if line.startswith('•') or line.startswith('-') or line.startswith('*') or line[0].isdigit():
+            cleaned_line = line.lstrip('•-*0123456789.) ').strip()
+            if cleaned_line:
+                advice_lines.append(cleaned_line)
+
+    if advice_lines:
+        return advice_lines[:3]
+
+    paragraphs = [p.strip() for p in generated_text.split('\n\n') if p.strip()]
+    if paragraphs:
+        return paragraphs[:3]
+
+    return [generated_text.strip()]
+
+
+def generate_gemini_advice(data, return_meta=False):
+    """Generate personalized advice using Gemini Interactions API"""
+    def _finish(advice_items, source, used_model=None):
+        if return_meta:
+            return advice_items, {'source': source, 'model': used_model}
+        return advice_items
+
     try:
         # Get API configuration
         from flask import current_app
         api_key = current_app.config.get('GEMINI_API_KEY')
-        api_url = current_app.config.get('GEMINI_API_URL')
+        api_url = current_app.config.get(
+            'GEMINI_API_URL',
+            'https://generativelanguage.googleapis.com/v1beta/interactions'
+        )
+        primary_model = current_app.config.get('GEMINI_MODEL', 'gemini-4-hydrogen')
+        fallback_models = current_app.config.get('GEMINI_FALLBACK_MODELS', ['gemini-4-helium'])
         
         if not api_key:
-            return ["Unable to generate personalized advice at this time."]
+            return _finish(["Unable to generate personalized advice at this time."], 'unconfigured')
         
         # Calculate total spending by category
         total_spending = sum(data['category_breakdown'].values())
@@ -533,7 +648,7 @@ def generate_gemini_advice(data):
             most_frequent = max(category_frequency, key=category_frequency.get)
             prompt += f"- Most frequent spending category: {most_frequent} ({category_frequency[most_frequent]} transactions)\n"
 
-        prompt += f"""
+        prompt += """
 
         Please provide exactly three short bullet points of personalized budgeting advice:
 
@@ -552,62 +667,67 @@ def generate_gemini_advice(data):
         Respond with exactly three short bullet points of advice. Do not include JSON or any extra formatting—just the three points. Ensure not adding headers. Just plain text.
         """
         
-        # Make API call to Gemini
         headers = {
             'Content-Type': 'application/json',
+            'x-goog-api-key': api_key,
         }
-        
-        payload = {
-            'contents': [
-                {
-                    'parts': [
-                        {
-                            'text': prompt
-                        }
-                    ]
+
+        models_to_try = [primary_model] + [m for m in fallback_models if m != primary_model]
+
+        for candidate_model in models_to_try:
+            if ':generateContent' in api_url:
+                payload = {
+                    'contents': [{'parts': [{'text': prompt}]}]
                 }
-            ]
-        }
-        
-        response = requests.post(
-            f"{api_url}?key={api_key}",
-            headers=headers,
-            json=payload,
-            timeout=30
-        )
-        print(response.json())
-        
-        if response.status_code == 200:
-            result = response.json()
-            if 'candidates' in result and len(result['candidates']) > 0:
-                generated_text = result['candidates'][0]['content']['parts'][0]['text']
-                
-                # Try to parse as JSON first
+            else:
+                payload = {
+                    'model': candidate_model,
+                    'input': prompt,
+                }
+
+            response = None
+            for attempt in range(2):
                 try:
-                    advice_list = json.loads(generated_text)
-                    if isinstance(advice_list, list):
-                        return advice_list
-                except json.JSONDecodeError:
-                    pass
-                
-                # If not JSON, split by bullet points or lines
-                advice_lines = []
-                lines = generated_text.split('\n')
-                for line in lines:
-                    line = line.strip()
-                    if line and (line.startswith('•') or line.startswith('-') or line.startswith('*') or line[0].isdigit()):
-                        # Clean up the line
-                        cleaned_line = line.lstrip('•-*0123456789. ').strip()
-                        if cleaned_line:
-                            advice_lines.append(cleaned_line)
-                
-                return advice_lines[:3] if advice_lines else [generated_text[:200] + "..."]
+                    response = requests.post(
+                        api_url,
+                        headers=headers,
+                        json=payload,
+                        timeout=60
+                    )
+                    if response.status_code != 503 or attempt == 1:
+                        break
+                except requests.RequestException as req_err:
+                    current_app.logger.warning(
+                        "Gemini API request failed for model %s: %s",
+                        candidate_model,
+                        req_err
+                    )
+                    if attempt == 1:
+                        break
+                time.sleep(1.0)
+
+            if response is not None and response.status_code == 200:
+                result = response.json()
+                generated_text = extract_gemini_text(result)
+                if generated_text:
+                    current_app.logger.info(
+                        "Gemini advice generated successfully via model %s",
+                        candidate_model
+                    )
+                    return _finish(parse_advice_text(generated_text), 'gemini', candidate_model)
+            elif response is not None:
+                current_app.logger.warning(
+                    "Gemini model %s returned status %s: %s",
+                    candidate_model,
+                    response.status_code,
+                    response.text[:300]
+                )
         
-        # Fallback advice if API fails
-        return generate_fallback_advice(data)
+        # Fallback advice if all configured Gemini models fail
+        return _finish(generate_fallback_advice(data), 'fallback', None)
         
     except Exception as e:
-        return generate_fallback_advice(data)
+        return _finish(generate_fallback_advice(data), 'fallback', None)
 
 def generate_fallback_advice(data):
     """Generate basic advice when AI API is unavailable"""

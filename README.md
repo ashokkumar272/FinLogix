@@ -17,8 +17,8 @@ Record a sample income of 3,000 and a grocery expense of 75 for the same month. 
 | Tool | Version |
 |------|---------|
 | Node.js | 16+ |
-| Python | 3.11+ |
-| PostgreSQL | 12+ |
+| Python | 3.11+ (tested on 3.12) |
+| PostgreSQL | 12+ *(optional locally — defaults to SQLite)* |
 | npm | 8+ |
 | pip | latest |
 
@@ -29,7 +29,9 @@ git clone https://github.com/ashokkumar272/FinLogix.git
 cd FinLogix
 ```
 
-### 2. Database
+### 2. Database (Optional for Local Dev)
+
+Local development defaults to a local SQLite database (`sqlite:///finlogix_dev.db`) out of the box. To use PostgreSQL instead:
 
 ```sql
 CREATE DATABASE finlogix_dev;
@@ -46,31 +48,35 @@ source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-Create `backend/.env`:
+Copy `backend/.env.example` to `backend/.env` and update your keys:
 
 ```env
 # Flask
 FLASK_ENV=development
+FLASK_CONFIG=development
 SECRET_KEY=change-me-in-production
 
 # JWT
 JWT_SECRET_KEY=change-me-in-production
 
-# Database (choose one)
-DEV_DATABASE_URL=postgresql://postgres:your_password@localhost/finlogix_dev
+# Database (defaults to local SQLite; uncomment PostgreSQL URL if preferred)
+DEV_DATABASE_URL=sqlite:///finlogix_dev.db
+# DEV_DATABASE_URL=postgresql://postgres:your_password@localhost:5432/finlogix_dev
 
-# Gemini AI
+# Gemini AI (Interactions API)
 GEMINI_API_KEY=your-gemini-api-key
-# Optional — defaults to gemini-2.0-flash endpoint
-# GEMINI_API_URL=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent
+GEMINI_API_URL=https://generativelanguage.googleapis.com/v1beta/interactions
+GEMINI_MODEL=gemini-4-hydrogen
+GEMINI_FALLBACK_MODELS=gemini-4-helium
 
 # Server
 PORT=5000
 ```
 
-Initialize the database and start the server:
+Initialize the database tables and start the server:
 
 ```bash
+flask --app main.py init-db
 python main.py
 ```
 
@@ -78,7 +84,7 @@ The API will be available at `http://localhost:5000`.
 
 ### 4. Frontend
 
-Open a second terminal at the repository root.
+Open a second terminal at the repository root. Optionally copy `frontend/.env.example` to `frontend/.env` to customize `REACT_APP_API_URL` (defaults to `http://localhost:5000`).
 
 ```bash
 cd frontend
@@ -93,32 +99,37 @@ The app will open at `http://localhost:3000`.
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `FLASK_ENV` | No | `development` | Flask environment (`development` / `production`) |
+| `FLASK_CONFIG` | No | `development` | Config profile (`development` / `production` / `testing`) |
 | `SECRET_KEY` | **Yes** | insecure default | Flask session secret |
 | `JWT_SECRET_KEY` | **Yes** | insecure default | JWT signing secret |
-| `DEV_DATABASE_URL` | **Yes** (dev) | — | PostgreSQL connection string for development |
+| `DEV_DATABASE_URL` | No | `sqlite:///finlogix_dev.db` | Development database URI (SQLite or PostgreSQL; `postgres://` normalized automatically) |
 | `PROD_DATABASE_URL` | **Yes** (prod) | — | PostgreSQL connection string for production |
-| `GEMINI_API_KEY` | **Yes** | — | Google Gemini API key for AI insights |
-| `GEMINI_API_URL` | No | Gemini 2.0 Flash endpoint | Override Gemini API endpoint |
-| `PORT` | No | `5000` | Port the Flask server listens on |
+| `GEMINI_API_KEY` | **Yes** | — | Google Gemini API key (`x-goog-api-key`) for AI advice |
+| `GEMINI_API_URL` | No | `https://generativelanguage.googleapis.com/v1beta/interactions` | Gemini Interactions API endpoint (also supports `:generateContent`) |
+| `GEMINI_MODEL` | No | `gemini-4-hydrogen` | Primary Gemini model for personalized financial advice |
+| `GEMINI_FALLBACK_MODELS` | No | `gemini-4-helium` | Comma-separated fallback Gemini models used on `429`/`503` errors |
+| `PORT` | No | `5000` | Port the Flask/Socket.IO server listens on |
+| `REACT_APP_API_URL` | No | `http://localhost:5000` | Frontend base URL for backend API requests (`frontend/.env`) |
 
 ---
-
 
 ## API Overview
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/api/auth/register` | Register a new user |
-| POST | `/api/auth/login` | Login and receive JWT tokens |
-| GET | `/api/auth/profile` | Get current user profile |
-| GET | `/api/transactions` | List transactions (paginated) |
-| POST | `/api/transactions` | Create a transaction |
-| PUT | `/api/transactions/:id` | Update a transaction |
-| DELETE | `/api/transactions/:id` | Delete a transaction |
-| GET | `/api/dashboard/summary` | Income / expense / balance totals |
-| GET | `/api/dashboard/charts` | Chart data for analytics |
-| POST | `/api/ai/analyze` | Get AI-powered spending analysis |
-| POST | `/api/ai/advice` | Get personalized financial advice |
+| POST | `/auth/signup` | Register a new user and receive JWT token |
+| POST | `/auth/login` | Authenticate user and receive JWT token |
+| GET / PUT | `/auth/profile` | View or update current user profile & budget goal |
+| GET / POST | `/transactions` | List or create transactions (supports audio memo upload) |
+| PUT / DELETE | `/transactions/:id` | Update or delete a transaction |
+| GET | `/dashboard/summary` | Income, expense, and balance totals |
+| GET | `/dashboard/category-breakdown` | Category breakdown with percentages |
+| GET | `/dashboard/monthly-trends` | Monthly income, expense, and balance trends |
+| GET | `/dashboard/stats` | Month-over-month comparison and top expense insights |
+| GET | `/ai/insights` | Spending trend and ratio alerts |
+| POST | `/ai/budget-suggestions` | Category budget targets for a target savings rate |
+| GET | `/ai/spending-forecast` | End-of-month projected spending scenarios |
+| POST | `/ai/personalized-advice` | Gemini 4 personalized budgeting advice (with model failover) |
 
 ---
 
@@ -128,8 +139,8 @@ The app will open at `http://localhost:3000`.
 |-------|-----------|
 | Frontend | React 19, TypeScript, Tailwind CSS, Chart.js, React Router 7 |
 | Backend | Flask 3.0, Flask-SQLAlchemy, Flask-JWT-Extended, Flask-SocketIO |
-| Database | PostgreSQL 12+ |
-| AI | Google Gemini 2.0 Flash |
-| Real-time | Socket.IO (eventlet) |
+| Database | PostgreSQL 12+ (SQLite supported for local development) |
+| AI | Google Gemini 4 (`gemini-4-hydrogen` / `gemini-4-helium` via Interactions API) |
+| Real-time | Socket.IO (`eventlet>=0.36.1` for Python 3.12+ compatibility) |
 
 ---

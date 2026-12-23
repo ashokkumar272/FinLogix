@@ -64,6 +64,12 @@ DEV_DATABASE_URL=postgresql://{db_user}:{db_password}@{db_host}:{db_port}/{db_na
 
 # JWT Configuration
 JWT_SECRET_KEY={jwt_secret}
+
+# Gemini AI Configuration (Interactions API)
+GEMINI_API_KEY=
+GEMINI_API_URL=https://generativelanguage.googleapis.com/v1beta/interactions
+GEMINI_MODEL=gemini-4-hydrogen
+GEMINI_FALLBACK_MODELS=gemini-4-helium
 """
     
     with open('.env', 'w') as f:

@@ -238,7 +238,7 @@ def get_admin_dashboard():
             'monthly_growth': monthly_growth,
             'recent_activity': [
                 {
-                    'date': activity.date.isoformat(),
+                    'date': activity.date.isoformat() if hasattr(activity.date, 'isoformat') else str(activity.date),
                     'transaction_count': activity.transaction_count,
                     'active_users': activity.active_users
                 }
