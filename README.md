@@ -1,68 +1,23 @@
 # FinLogix
 
-![FinLogix](https://img.shields.io/badge/FinLogix-Personal%20Finance-blue?style=for-the-badge)
-![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react)
-![Flask](https://img.shields.io/badge/Flask-3.0-black?style=flat-square&logo=flask)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-12+-336791?style=flat-square&logo=postgresql)
+Personal finance dashboard for recording transactions, visualizing spending, and exploring AI-generated spending summaries.
 
-## Problem Statement
+[Open FinLogix](https://fin-logix.vercel.app/)
 
-Managing personal finances is hard. Most people lack visibility into where their money goes, have no easy way to categorize spending, and receive no actionable guidance on how to improve. FinLogix solves this by providing a single dashboard to track income and expenses, visualize spending trends over time, and receive AI-powered financial advice — all with real-time updates and voice memo support for on-the-go transaction logging.
+![finlogix project preview](https://raw.githubusercontent.com/ashokkumar272/ashok-kumar-portfolio/main/assets/finlogix.png)
 
----
+## Try the dashboard
 
-## Screenshots
+Record a sample income of 3,000 and a grocery expense of 75 for the same month. Compare the transactions with the category chart. The expected balance change is +2,925. Gemini-powered summaries require a configured API key.
 
-> **TODO:** Replace the placeholders below with actual screenshots.
-
-| Dashboard | Transactions | AI Insights |
-|-----------|-------------|-------------|
-| ![Dashboard screenshot](docs/screenshots/dashboard.png) | ![Transactions screenshot](docs/screenshots/transactions.png) | ![AI Insights screenshot](docs/screenshots/ai-insights.png) |
-
----
-
-## Architecture
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                         Browser                             │
-│              React 19 + TypeScript (port 3000)              │
-│         Tailwind CSS · Chart.js · React Router              │
-└───────────────────────────┬─────────────────────────────────┘
-                            │ HTTP/REST  +  WebSocket (Socket.IO)
-                            ▼
-┌─────────────────────────────────────────────────────────────┐
-│                      Flask 3.0 API                          │
-│                   Python (port 5000)                        │
-│                                                             │
-│  /api/auth      /api/transactions      /api/dashboard       │
-│  /api/ai        /api/admin             WebSocket events     │
-│                                                             │
-│  Flask-JWT-Extended · Flask-SocketIO · Flask-CORS           │
-└───────────┬─────────────────────────┬───────────────────────┘
-            │                         │
-            ▼                         ▼
-┌───────────────────┐     ┌───────────────────────────────────┐
-│   PostgreSQL DB   │     │         Gemini AI API             │
-│  (SQLAlchemy ORM) │     │  (generativelanguage.googleapis)  │
-└───────────────────┘     └───────────────────────────────────┘
-```
-
-**Key data flows:**
-- The frontend communicates with the backend via REST for CRUD operations and a persistent Socket.IO connection for real-time dashboard updates.
-- The backend uses SQLAlchemy to read/write from PostgreSQL and proxies AI requests to the Google Gemini API.
-- Audio memos are stored as files on the backend server and referenced by path in the database.
-
----
-
-## Local Dev Setup
+## Local development
 
 ### Prerequisites
 
 | Tool | Version |
 |------|---------|
 | Node.js | 16+ |
-| Python | 3.8+ |
+| Python | 3.11+ |
 | PostgreSQL | 12+ |
 | npm | 8+ |
 | pip | latest |
@@ -116,7 +71,7 @@ PORT=5000
 Initialize the database and start the server:
 
 ```bash
-python setup.py          # or: python -c "from app import create_app, db; app=create_app(); app.app_context().push(); db.create_all()"
+python setup.py
 python main.py
 ```
 
@@ -147,107 +102,6 @@ The app will open at `http://localhost:3000`.
 
 ---
 
-## Deployment Notes
-
-### Frontend
-
-Build a production bundle and serve the static files via any web server (Nginx, Vercel, Netlify, S3+CloudFront, etc.):
-
-```bash
-cd frontend
-npm run build          # outputs to frontend/build/
-```
-
-Set the `REACT_APP_API_URL` environment variable (or update `src/services/api.ts`) to point to your production backend URL before building.
-
-### Backend
-
-1. Set all required environment variables on the server (use `PROD_DATABASE_URL` instead of `DEV_DATABASE_URL`).
-2. Run with a production WSGI server. Because FinLogix uses Socket.IO + eventlet, use:
-
-```bash
-pip install gunicorn
-gunicorn --worker-class eventlet -w 1 -b 0.0.0.0:${PORT:-5000} main:app
-```
-
-> **Note:** Socket.IO requires a single worker when using eventlet. For horizontal scaling, configure a Redis adapter (`flask-socketio` supports this via `message_queue`).
-
-3. Serve the `frontend/build/` static files either from the same server (e.g., Nginx reverse-proxy) or a CDN.
-
-### Nginx Reverse-Proxy Example
-
-```nginx
-server {
-    listen 80;
-    server_name yourdomain.com;
-
-    # Serve React build
-    location / {
-        root /var/www/finlogix/frontend/build;
-        try_files $uri /index.html;
-    }
-
-    # Proxy API & WebSocket to Flask
-    location /api/ {
-        proxy_pass http://127.0.0.1:5000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-    }
-
-    location /socket.io/ {
-        proxy_pass http://127.0.0.1:5000;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-    }
-}
-```
-
-### Creating an Admin User
-
-```bash
-cd backend
-source venv/bin/activate
-flask --app main create-admin
-```
-
----
-
-## Project Structure
-
-```
-FinLogix/
-├── backend/
-│   ├── app/
-│   │   ├── __init__.py          # App factory
-│   │   ├── config.py            # Config classes (dev / prod / test)
-│   │   ├── socketio_events.py   # WebSocket event handlers
-│   │   ├── models/
-│   │   │   ├── user.py
-│   │   │   └── transaction.py
-│   │   ├── routes/
-│   │   │   ├── auth.py
-│   │   │   ├── dashboard.py
-│   │   │   ├── transaction.py
-│   │   │   ├── admin.py
-│   │   │   └── ai.py
-│   │   └── utils/
-│   │       └── auth_utils.py
-│   ├── main.py
-│   └── requirements.txt
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   ├── contexts/
-│   │   ├── pages/
-│   │   ├── services/
-│   │   └── types/
-│   ├── package.json
-│   └── tailwind.config.js
-└── README.md
-```
-
----
 
 ## API Overview
 
@@ -278,14 +132,3 @@ FinLogix/
 | Real-time | Socket.IO (eventlet) |
 
 ---
-
-## Contributing
-
-1. Fork the repository.
-2. Create a feature branch: `git checkout -b feature/your-feature`
-3. Commit your changes: `git commit -m 'feat: add your feature'`
-4. Push and open a Pull Request.
-
-## License
-
-MIT — see [LICENSE](LICENSE) for details.
