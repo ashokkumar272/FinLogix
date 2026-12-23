@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { aiService } from '../services/api';
 
 interface PersonalizedAdviceProps {
@@ -20,7 +20,7 @@ const PersonalizedAdvice: React.FC<PersonalizedAdviceProps> = ({ monthlyBudgetGo
   const [advice, setAdvice] = useState<AdviceResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [budgetGoal, setBudgetGoal] = useState<number>(monthlyBudgetGoal || 2000);
+  const budgetGoal = monthlyBudgetGoal || 2000;
 
   const fetchAdvice = async () => {
     setLoading(true);
@@ -34,10 +34,6 @@ const PersonalizedAdvice: React.FC<PersonalizedAdviceProps> = ({ monthlyBudgetGo
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleBudgetGoalChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setBudgetGoal(Number(e.target.value));
   };
 
   const handleGetSuggestion = () => {

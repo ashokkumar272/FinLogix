@@ -11,11 +11,6 @@ const Transactions: React.FC = () => {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [totals, setTotals] = useState({
-    income: 0,
-    expenses: 0,
-    balance: 0
-  });
 
   // Load transactions on component mount
   useEffect(() => {
@@ -30,21 +25,6 @@ const Transactions: React.FC = () => {
       const response = await transactionService.getTransactions();
       
       setTransactions(response.transactions);
-      
-      // Calculate totals
-      const income = response.transactions
-        .filter(t => t.type === 'income')
-        .reduce((sum, t) => sum + t.amount, 0);
-      
-      const expenses = response.transactions
-        .filter(t => t.type === 'expense')
-        .reduce((sum, t) => sum + t.amount, 0);
-      
-      setTotals({
-        income,
-        expenses,
-        balance: income - expenses
-      });
       
     } catch (err: any) {
       console.error('Error loading transactions:', err);
