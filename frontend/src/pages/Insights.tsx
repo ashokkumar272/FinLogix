@@ -1,38 +1,41 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { dashboardService } from '../services/dashboardService';
+import PeriodSelector from '../components/PeriodSelector';
 import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  LineElement,
-  PointElement,
-  Title,
-  Tooltip,
-  Legend,
+  CustomRange,
+  PeriodKey,
+  describePeriod,
+  formatCompactCurrency,
+  formatCurrency,
+  formatNet,
+  formatPercent,
+  getCategoryMeta,
+  getPeriodRange,
+} from '../utils/format';
+import {
+  Alert,
+  Card,
+  CardHeader,
+  EmptyState,
+  Skeleton,
+  StatCard,
+} from '../components/ui';
+import {
   ArcElement,
-} from 'chart.js';
-import { Line, Pie, Doughnut } from 'react-chartjs-2';
-
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
   BarElement,
-  LineElement,
-  PointElement,
-  Title,
-  Tooltip,
+  CategoryScale,
+  Chart as ChartJS,
   Legend,
-  ArcElement
-);
+  LinearScale,
+  Tooltip,
+} from 'chart.js';
+import { Bar, Doughnut } from 'react-chartjs-2';
 
-type DateFilter = 'month' | 'quarter' | 'year' | 'custom';
+ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend);
 
-interface DateRange {
-  start: string;
-  end: string;
-}
+const INSIGHTS_PERIODS: PeriodKey[] = ['month', 'quarter', 'year', 'custom'];
 
 interface CategoryBreakdown {
   category: string;
@@ -48,7 +51,7 @@ interface MonthlyTrend {
   balance: number;
 }
 
-interface Stats {
+interface StatsPayload {
   this_month?: {
     income: number;
     expenses: number;
@@ -77,539 +80,686 @@ interface Stats {
   };
 }
 
-const Insights: React.FC = () => {
-  const { user } = useAuth();
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [dateFilter, setDateFilter] = useState<DateFilter>('month');
-  const [customDateRange, setCustomDateRange] = useState<DateRange>({ start: '', end: '' });
-  
-  // Data states
-  const [expenseBreakdown, setExpenseBreakdown] = useState<CategoryBreakdown[]>([]);
-  const [incomeBreakdown, setIncomeBreakdown] = useState<CategoryBreakdown[]>([]);
-  const [monthlyTrends, setMonthlyTrends] = useState<MonthlyTrend[]>([]);
-  const [stats, setStats] = useState<Stats | null>(null);
+const CategoryBreakdownSection: React.FC<{
+  items: CategoryBreakdown[];
+  emptyMessage: string;
+}> = ({ items, emptyMessage }) => {
+  const sorted = useMemo(
+    () => [...items].sort((a, b) => b.amount - a.amount),
+    [items]
+  );
 
-  useEffect(() => {
-    loadInsightsData();
-  }, [user, dateFilter]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (dateFilter === 'custom' && customDateRange.start && customDateRange.end) {
-      const timeoutId = setTimeout(() => {
-        loadInsightsData();
-      }, 500);
-      return () => clearTimeout(timeoutId);
-    }
-  }, [customDateRange, dateFilter]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const getDateRangeParams = () => {
-    const now = new Date();
-    let startDate: string | undefined;
-    let endDate: string | undefined;
-
-    switch (dateFilter) {
-      case 'month':
-        startDate = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-        endDate = now.toISOString().split('T')[0];
-        break;
-      case 'quarter':
-        const quarterStart = new Date(now.getFullYear(), Math.floor(now.getMonth() / 3) * 3, 1);
-        startDate = quarterStart.toISOString().split('T')[0];
-        endDate = now.toISOString().split('T')[0];
-        break;
-      case 'year':
-        startDate = new Date(now.getFullYear(), 0, 1).toISOString().split('T')[0];
-        endDate = now.toISOString().split('T')[0];
-        break;
-      case 'custom':
-        if (customDateRange.start && customDateRange.end) {
-          startDate = customDateRange.start;
-          endDate = customDateRange.end;
-        }
-        break;
-    }
-
-    return { start_date: startDate, end_date: endDate };
-  };
-
-  const loadInsightsData = async () => {
-    try {
-      setIsLoading(true);
-      setError(null);
-      
-      const dateParams = getDateRangeParams();
-      
-      const [
-        expenseBreakdownResponse,
-        incomeBreakdownResponse,
-        monthlyTrendsResponse,
-        statsResponse
-      ] = await Promise.all([
-        dashboardService.getCategoryBreakdown({ ...dateParams, type: 'expense' }),
-        dashboardService.getCategoryBreakdown({ ...dateParams, type: 'income' }),
-        dashboardService.getMonthlyTrends(dateParams),
-        dashboardService.getStats(dateParams)
-      ]);
-      
-      setExpenseBreakdown(expenseBreakdownResponse.breakdown);
-      setIncomeBreakdown(incomeBreakdownResponse.breakdown);
-      setMonthlyTrends(monthlyTrendsResponse.trends);
-      setStats(statsResponse.stats);
-      
-    } catch (err: any) {
-      console.error('Error loading insights data:', err);
-      setError('Failed to load insights data. Please try again.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // Chart configurations
-  const expenseChartData = {
-    labels: expenseBreakdown.map(item => item.category.replace('_', ' ').toUpperCase()),
-    datasets: [
-      {
-        data: expenseBreakdown.map(item => item.amount),
-        backgroundColor: [
-          '#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', '#9966FF',
-          '#FF9F40', '#FF6384', '#C9CBCF', '#4BC0C0', '#FF6384'
-        ],
-        borderWidth: 2,
-      },
-    ],
-  };
-
-  const incomeChartData = {
-    labels: incomeBreakdown.map(item => item.category.replace('_', ' ').toUpperCase()),
-    datasets: [
-      {
-        data: incomeBreakdown.map(item => item.amount),
-        backgroundColor: [
-          '#10B981', '#059669', '#047857', '#065F46', '#064E3B'
-        ],
-        borderWidth: 2,
-      },
-    ],
-  };
-
-  const trendsChartData = {
-    labels: monthlyTrends.map(trend => trend.month_name),
-    datasets: [
-      {
-        label: 'Income',
-        data: monthlyTrends.map(trend => trend.income),
-        borderColor: '#10B981',
-        backgroundColor: '#10B981',
-        fill: false,
-      },
-      {
-        label: 'Expenses',
-        data: monthlyTrends.map(trend => trend.expenses),
-        borderColor: '#EF4444',
-        backgroundColor: '#EF4444',
-        fill: false,
-      },
-      {
-        label: 'Balance',
-        data: monthlyTrends.map(trend => trend.balance),
-        borderColor: '#3B82F6',
-        backgroundColor: '#3B82F6',
-        fill: false,
-      },
-    ],
-  };
-
-  const chartOptions = {
-    responsive: true,
-    plugins: {
-      legend: {
-        position: 'top' as const,
-      },
-      title: {
-        display: true,
-        text: 'Financial Trends',
-      },
-    },
-  };
-
-  const pieChartOptions = {
-    responsive: true,
-    plugins: {
-      legend: {
-        position: 'right' as const,
-      },
-    },
-  };
-
-  if (isLoading) {
+  if (sorted.length === 0) {
     return (
-      <div className="min-h-screen bg-gray-900 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-400 mx-auto mb-4"></div>
-          <p className="text-gray-300">Loading insights...</p>
-        </div>
-      </div>
+      <EmptyState
+        title={emptyMessage}
+        description="Transactions recorded in this period will appear here by category."
+      />
     );
   }
 
+  const chartData = {
+    labels: sorted.map((item) => getCategoryMeta(item.category).label),
+    datasets: [
+      {
+        data: sorted.map((item) => item.amount),
+        backgroundColor: sorted.map((item) => getCategoryMeta(item.category).color),
+        borderColor: '#111827',
+        borderWidth: 2,
+        hoverOffset: 4,
+      },
+    ],
+  };
+
+  const doughnutOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    cutout: '68%',
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: '#030712',
+        borderColor: '#374151',
+        borderWidth: 1,
+        titleColor: '#f9fafb',
+        bodyColor: '#d1d5db',
+        padding: 10,
+      },
+    },
+  };
+
   return (
-    <div className="min-h-screen bg-gray-900">
-      <div className="max-w-7xl mx-auto px-4 py-8">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-100 mb-2">Financial Insights</h1>
-          <p className="text-gray-300">Deep dive into your financial patterns and trends</p>
-        </div>
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+      <div className="md:col-span-5 h-56 relative">
+        <Doughnut data={chartData} options={doughnutOptions} />
+      </div>
 
-        {error && (
-          <div className="mb-6 bg-red-900 border border-red-700 text-red-100 px-4 py-3 rounded-lg">
-            <p className="text-sm">{error}</p>
-            <button 
-              onClick={() => setError(null)}
-              className="text-red-300 hover:text-red-100 text-sm font-medium mt-2"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {/* Date Filter */}
-        <div className="bg-gray-800 rounded-lg shadow-sm border border-gray-700 p-6 mb-6">
-          <h2 className="text-lg font-semibold text-gray-100 mb-4">Analysis Period</h2>
-          
-          <div className="flex flex-wrap gap-2 mb-4">
-            {(['month', 'quarter', 'year', 'custom'] as DateFilter[]).map((filter) => (
-              <button
-                key={filter}
-                onClick={() => setDateFilter(filter)}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                  dateFilter === filter
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                }`}
-              >
-                {filter === 'month' ? 'This Month' :
-                 filter === 'quarter' ? 'This Quarter' :
-                 filter === 'year' ? 'This Year' :
-                 'Custom Range'}
-              </button>
-            ))}
-          </div>
-
-          {dateFilter === 'custom' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">Start Date</label>
-                <input
-                  type="date"
-                  value={customDateRange.start}
-                  onChange={(e) => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-600 bg-gray-700 text-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
+      <div className="md:col-span-7 space-y-3 max-h-64 overflow-y-auto pr-1">
+        {sorted.map((item) => {
+          const meta = getCategoryMeta(item.category);
+          return (
+            <div key={item.category} className="space-y-1">
+              <div className="flex items-center justify-between text-xs">
+                <span className="flex items-center gap-2 font-medium text-gray-200">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                    style={{ backgroundColor: meta.color }}
+                  />
+                  <span>{meta.icon}</span>
+                  <span>{meta.label}</span>
+                </span>
+                <span className="tabular-nums text-gray-300">
+                  <strong className="text-white font-semibold">
+                    {formatCurrency(item.amount)}
+                  </strong>{' '}
+                  <span className="text-gray-500">({item.percentage.toFixed(1)}%)</span>
+                </span>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">End Date</label>
-                <input
-                  type="date"
-                  value={customDateRange.end}
-                  onChange={(e) => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-600 bg-gray-700 text-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              <div className="w-full h-1.5 rounded-full bg-gray-800 overflow-hidden">
+                <div
+                  className="h-full rounded-full"
+                  style={{
+                    width: `${Math.min(Math.max(item.percentage, 2), 100)}%`,
+                    backgroundColor: meta.color,
+                  }}
                 />
               </div>
             </div>
-          )}
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+const Insights: React.FC = () => {
+  const { user } = useAuth();
+
+  const [period, setPeriod] = useState<PeriodKey>('month');
+  const [customRange, setCustomRange] = useState<CustomRange>({ start: '', end: '' });
+
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Period-scoped data
+  const [incomeTotal, setIncomeTotal] = useState(0);
+  const [expenseTotal, setExpenseTotal] = useState(0);
+  const [expenseBreakdown, setExpenseBreakdown] = useState<CategoryBreakdown[]>([]);
+  const [incomeBreakdown, setIncomeBreakdown] = useState<CategoryBreakdown[]>([]);
+  const [rangeStats, setRangeStats] = useState<StatsPayload | null>(null);
+
+  // Month-over-month comparison & yearly monthly trends (independent of single-month range bug)
+  const [momStats, setMomStats] = useState<StatsPayload | null>(null);
+  const [monthlyTrends, setMonthlyTrends] = useState<MonthlyTrend[]>([]);
+
+  const loadInsightsData = useCallback(
+    async (rangeParams: { start_date?: string; end_date?: string }) => {
+      try {
+        setIsRefreshing(true);
+        setError(null);
+
+        const now = new Date();
+        const trendYear = rangeParams.end_date
+          ? Number(rangeParams.end_date.slice(0, 4)) || now.getFullYear()
+          : now.getFullYear();
+
+        const [
+          summaryRes,
+          expenseRes,
+          incomeRes,
+          rangeStatsRes,
+          momStatsRes,
+          trendsRes,
+        ] = await Promise.all([
+          dashboardService.getSummary(rangeParams),
+          dashboardService.getCategoryBreakdown({ ...rangeParams, type: 'expense' }),
+          dashboardService.getCategoryBreakdown({ ...rangeParams, type: 'income' }),
+          dashboardService.getStats(rangeParams),
+          dashboardService.getStats(), // No range -> returns current vs last month deltas!
+          dashboardService.getMonthlyTrends({ year: trendYear }),
+        ]);
+
+        setIncomeTotal(summaryRes.summary.total_income);
+        setExpenseTotal(summaryRes.summary.total_expenses);
+        setExpenseBreakdown(expenseRes.breakdown || []);
+        setIncomeBreakdown(incomeRes.breakdown || []);
+        setRangeStats(rangeStatsRes.stats);
+        setMomStats(momStatsRes.stats);
+
+        // Cut off future months in the current year so empty future months don't plot as zeros
+        const maxMonth =
+          trendYear === now.getFullYear() ? now.getMonth() + 1 : 12;
+        setMonthlyTrends(
+          (trendsRes.trends || []).filter((m) => m.month <= maxMonth)
+        );
+      } catch (err) {
+        console.error('Error loading insights data:', err);
+        setError('Failed to load financial insights. Please try again.');
+      } finally {
+        setInitialLoading(false);
+        setIsRefreshing(false);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (period === 'custom') return;
+    const range = getPeriodRange(period);
+    if (range) loadInsightsData(range);
+  }, [period, user, loadInsightsData]);
+
+  useEffect(() => {
+    if (period !== 'custom') return;
+    const range = getPeriodRange('custom', customRange);
+    if (!range) return;
+    const timer = window.setTimeout(() => {
+      loadInsightsData(range);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [period, customRange, loadInsightsData]);
+
+  const netSavings = incomeTotal - expenseTotal;
+  const savingsRate = incomeTotal > 0 ? (netSavings / incomeTotal) * 100 : null;
+  const periodDescription = describePeriod(period, customRange);
+
+  const activeMonths = useMemo(
+    () => monthlyTrends.filter((m) => m.income > 0 || m.expenses > 0),
+    [monthlyTrends]
+  );
+
+  const trendHighlights = useMemo(() => {
+    if (activeMonths.length === 0) return null;
+    const bestSavings = activeMonths.reduce((a, b) => (b.balance > a.balance ? b : a));
+    const highestExpense = activeMonths.reduce((a, b) =>
+      b.expenses > a.expenses ? b : a
+    );
+    return { bestSavings, highestExpense };
+  }, [activeMonths]);
+
+  const trendsChartData = useMemo(
+    () => ({
+      labels: monthlyTrends.map((t) => t.month_name.slice(0, 3)),
+      datasets: [
+        {
+          label: 'Income',
+          data: monthlyTrends.map((t) => t.income),
+          backgroundColor: '#10b981',
+          borderRadius: 6,
+          maxBarThickness: 28,
+        },
+        {
+          label: 'Expenses',
+          data: monthlyTrends.map((t) => t.expenses),
+          backgroundColor: '#f43f5e',
+          borderRadius: 6,
+          maxBarThickness: 28,
+        },
+      ],
+    }),
+    [monthlyTrends]
+  );
+
+  const trendsChartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: {
+        position: 'top' as const,
+        align: 'end' as const,
+        labels: {
+          color: '#d1d5db',
+          boxWidth: 10,
+          boxHeight: 10,
+          usePointStyle: true,
+          pointStyle: 'circle' as const,
+        },
+      },
+      tooltip: {
+        backgroundColor: '#030712',
+        borderColor: '#374151',
+        borderWidth: 1,
+        titleColor: '#f9fafb',
+        bodyColor: '#d1d5db',
+        padding: 10,
+      },
+    },
+    scales: {
+      x: {
+        grid: { display: false },
+        ticks: { color: '#9ca3af', font: { size: 11 } },
+      },
+      y: {
+        grid: { color: 'rgba(55, 65, 81, 0.35)' },
+        ticks: {
+          color: '#9ca3af',
+          font: { size: 11 },
+          callback: (val: string | number) => formatCompactCurrency(Number(val)),
+        },
+      },
+    },
+  };
+
+  // Build prioritized, data-driven takeaways
+  const takeaways = useMemo(() => {
+    const list: Array<{
+      tone: 'good' | 'warn' | 'tip';
+      title: string;
+      detail: string;
+    }> = [];
+
+    if (savingsRate !== null) {
+      if (savingsRate >= 20) {
+        list.push({
+          tone: 'good',
+          title: `Strong ${savingsRate.toFixed(1)}% savings rate`,
+          detail: `You retained ${formatCurrency(
+            netSavings
+          )} of your income in ${periodDescription.toLowerCase()}.`,
+        });
+      } else if (savingsRate >= 0) {
+        list.push({
+          tone: 'tip',
+          title: `Savings rate at ${savingsRate.toFixed(1)}%`,
+          detail:
+            'Aiming for 20% gives healthy breathing room — review your top expense category for quick wins.',
+        });
+      } else {
+        list.push({
+          tone: 'warn',
+          title: 'Expenses exceeded income',
+          detail: `Outflows were ${formatCurrency(
+            Math.abs(netSavings)
+          )} higher than income during ${periodDescription.toLowerCase()}.`,
+        });
+      }
+    }
+
+    const expDelta = momStats?.changes?.expense_change;
+    if (typeof expDelta === 'number' && expDelta !== 0) {
+      if (expDelta > 10) {
+        list.push({
+          tone: 'warn',
+          title: `Monthly spending up ${formatPercent(expDelta)}`,
+          detail:
+            'Current-month expenses are pacing noticeably higher than last month.',
+        });
+      } else if (expDelta < 0) {
+        list.push({
+          tone: 'good',
+          title: `Monthly spending down ${Math.abs(expDelta).toFixed(1)}%`,
+          detail: 'You spent less so far this month compared to last month.',
+        });
+      }
+    }
+
+    const topCat = rangeStats?.insights?.highest_expense_category;
+    const topAmt = rangeStats?.insights?.highest_expense_amount || 0;
+    if (topCat && topAmt > 0) {
+      const meta = getCategoryMeta(topCat);
+      const share = expenseTotal > 0 ? ((topAmt / expenseTotal) * 100).toFixed(0) : '0';
+      list.push({
+        tone: 'tip',
+        title: `${meta.icon} ${meta.label} is your #1 expense`,
+        detail: `${formatCurrency(topAmt)} (${share}% of spending in ${periodDescription.toLowerCase()}).`,
+      });
+    }
+
+    if (!user?.budget_goal) {
+      list.push({
+        tone: 'tip',
+        title: 'Set a monthly budget target',
+        detail:
+          'Add a monthly budget goal in Profile & Settings to track burn rate on your Dashboard.',
+      });
+    }
+
+    return list;
+  }, [
+    savingsRate,
+    netSavings,
+    periodDescription,
+    momStats,
+    rangeStats,
+    expenseTotal,
+    user?.budget_goal,
+  ]);
+
+  const incomeDelta = momStats?.changes?.income_change ?? 0;
+  const expenseDelta = momStats?.changes?.expense_change ?? 0;
+  const topExpenseMeta = rangeStats?.insights?.highest_expense_category
+    ? getCategoryMeta(rangeStats.insights.highest_expense_category)
+    : null;
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+            Financial Insights
+          </h1>
+          <p className="text-sm text-gray-400 mt-1">
+            Breakdowns and trends for{' '}
+            <span className="text-gray-200 font-medium">{periodDescription}</span>
+          </p>
         </div>
 
-        {/* Stats Cards */}
-        {stats && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-            <div className="bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-700">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-300">Income Change</p>
-                  <p className={`text-2xl font-bold ${(stats.changes?.income_change || 0) >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                    {(stats.changes?.income_change || 0) >= 0 ? '+' : ''}{(stats.changes?.income_change || 0).toFixed(1)}%
-                  </p>
-                </div>
-                <div className={`p-3 rounded-full ${(stats.changes?.income_change || 0) >= 0 ? 'bg-green-900' : 'bg-red-900'}`}>
-                  <svg className={`w-6 h-6 ${(stats.changes?.income_change || 0) >= 0 ? 'text-green-400' : 'text-red-400'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={(stats.changes?.income_change || 0) >= 0 ? "M7 11l5-5m0 0l5 5m-5-5v12" : "M17 13l-5 5m0 0l-5-5m5 5V6"} />
-                  </svg>
-                </div>
-              </div>
-            </div>
+        <PeriodSelector
+          options={INSIGHTS_PERIODS}
+          value={period}
+          onChange={(next) => {
+            setPeriod(next);
+            if (next !== 'custom') setCustomRange({ start: '', end: '' });
+          }}
+          customRange={customRange}
+          onCustomRangeChange={setCustomRange}
+        />
+      </div>
 
-            <div className="bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-700">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-300">Expense Change</p>
-                  <p className={`text-2xl font-bold ${(stats.changes?.expense_change || 0) <= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                    {(stats.changes?.expense_change || 0) >= 0 ? '+' : ''}{(stats.changes?.expense_change || 0).toFixed(1)}%
-                  </p>
-                </div>
-                <div className={`p-3 rounded-full ${(stats.changes?.expense_change || 0) <= 0 ? 'bg-green-900' : 'bg-red-900'}`}>
-                  <svg className={`w-6 h-6 ${(stats.changes?.expense_change || 0) <= 0 ? 'text-green-400' : 'text-red-400'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={(stats.changes?.expense_change || 0) <= 0 ? "M7 11l5-5m0 0l5 5m-5-5v12" : "M17 13l-5 5m0 0l-5-5m5 5V6"} />
-                  </svg>
-                </div>
-              </div>
-            </div>
+      {error && (
+        <Alert
+          variant="error"
+          message={error}
+          onDismiss={() => setError(null)}
+          className="mb-6"
+        />
+      )}
 
-            <div className="bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-700">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-300">Avg Transaction</p>
-                  <p className="text-2xl font-bold text-gray-100">${(stats.insights?.average_transaction_amount || 0).toFixed(2)}</p>
-                </div>
-                <div className="p-3 rounded-full bg-blue-900">
-                  <svg className="w-6 h-6 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                  </svg>
-                </div>
-              </div>
-            </div>
+      <div
+        className={`space-y-6 transition-opacity duration-150 ${
+          isRefreshing && !initialLoading ? 'opacity-75' : 'opacity-100'
+        }`}
+      >
+        {/* KPI Row */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <StatCard
+            label="Income"
+            value={formatCurrency(incomeTotal)}
+            hint={periodDescription}
+            tone="income"
+            loading={initialLoading}
+          />
+          <StatCard
+            label="Expenses"
+            value={formatCurrency(expenseTotal)}
+            hint={periodDescription}
+            tone="expense"
+            loading={initialLoading}
+          />
+          <StatCard
+            label="Net Savings"
+            value={formatNet(netSavings)}
+            hint={netSavings >= 0 ? 'Positive cash flow' : 'Net deficit'}
+            tone={netSavings >= 0 ? 'income' : 'expense'}
+            loading={initialLoading}
+          />
+          <StatCard
+            label="Savings Rate"
+            value={savingsRate !== null ? `${savingsRate.toFixed(1)}%` : '—'}
+            hint={
+              savingsRate !== null
+                ? 'Share of income kept'
+                : 'Log income to compute rate'
+            }
+            tone={
+              savingsRate === null
+                ? 'neutral'
+                : savingsRate >= 20
+                ? 'income'
+                : savingsRate >= 0
+                ? 'brand'
+                : 'expense'
+            }
+            loading={initialLoading}
+          />
+        </div>
 
-            <div className="bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-700">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-300">Top Expense</p>
-                  <p className="text-lg font-bold text-gray-100">{stats.insights?.highest_expense_category?.replace('_', ' ').toUpperCase() || 'None'}</p>
-                  <p className="text-sm text-gray-400">${(stats.insights?.highest_expense_amount || 0).toFixed(2)}</p>
-                </div>
-                <div className="p-3 rounded-full bg-red-900">
-                  <svg className="w-6 h-6 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
-                  </svg>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Charts Grid */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-8">
-          {/* Expense Breakdown */}
-          <div className="bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-700">
-            <h3 className="text-lg font-semibold text-gray-100 mb-4">Expense Breakdown</h3>
-            {expenseBreakdown.length > 0 ? (
-              <div className="h-80">
-                <Doughnut data={expenseChartData} options={pieChartOptions} />
-              </div>
+        {/* Row 2: Spending Breakdown (8 cols) + MoM & Highlights (4 cols) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <Card className="p-6 lg:col-span-8">
+            <CardHeader
+              title="Spending Breakdown"
+              subtitle={`Expenses by category (${periodDescription.toLowerCase()})`}
+            />
+            {initialLoading ? (
+              <Skeleton className="h-56" />
             ) : (
-              <div className="flex items-center justify-center h-80 text-gray-400">
-                <p>No expense data available</p>
+              <CategoryBreakdownSection
+                items={expenseBreakdown}
+                emptyMessage="No expenses in this period"
+              />
+            )}
+          </Card>
+
+          <div className="lg:col-span-4 space-y-6">
+            {/* Month-over-Month Card (always compares current month vs last month) */}
+            <Card className="p-6">
+              <CardHeader
+                title="This Month vs. Last Month"
+                subtitle="Calendar month comparison"
+              />
+              {initialLoading ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-12" />
+                  <Skeleton className="h-12" />
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-gray-950/70 border border-gray-800">
+                    <div>
+                      <p className="text-xs text-gray-400">Income change</p>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        {formatCurrency(momStats?.this_month?.income ?? 0)} vs.{' '}
+                        {formatCurrency(momStats?.last_month?.income ?? 0)}
+                      </p>
+                    </div>
+                    <span
+                      className={`text-sm font-bold tabular-nums px-2.5 py-1 rounded-lg ${
+                        incomeDelta >= 0
+                          ? 'bg-emerald-500/15 text-emerald-300'
+                          : 'bg-rose-500/15 text-rose-300'
+                      }`}
+                    >
+                      {formatPercent(incomeDelta)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-gray-950/70 border border-gray-800">
+                    <div>
+                      <p className="text-xs text-gray-400">Expense change</p>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        {formatCurrency(momStats?.this_month?.expenses ?? 0)} vs.{' '}
+                        {formatCurrency(momStats?.last_month?.expenses ?? 0)}
+                      </p>
+                    </div>
+                    <span
+                      className={`text-sm font-bold tabular-nums px-2.5 py-1 rounded-lg ${
+                        expenseDelta <= 0
+                          ? 'bg-emerald-500/15 text-emerald-300'
+                          : 'bg-rose-500/15 text-rose-300'
+                      }`}
+                    >
+                      {formatPercent(expenseDelta)}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </Card>
+
+            {/* Period Highlights */}
+            <Card className="p-6">
+              <CardHeader
+                title="Period Highlights"
+                subtitle={`Key figures for ${periodDescription.toLowerCase()}`}
+              />
+              {initialLoading ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-10" />
+                  <Skeleton className="h-10" />
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl bg-gray-950/70 border border-gray-800">
+                    <p className="text-[11px] uppercase tracking-wider text-gray-400">
+                      Top Expense
+                    </p>
+                    {topExpenseMeta ? (
+                      <>
+                        <p className="text-sm font-semibold text-white mt-1 truncate">
+                          {topExpenseMeta.icon} {topExpenseMeta.label}
+                        </p>
+                        <p className="text-xs text-rose-400 font-medium tabular-nums mt-0.5">
+                          {formatCurrency(
+                            rangeStats?.insights.highest_expense_amount ?? 0
+                          )}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-sm text-gray-500 mt-1">None</p>
+                    )}
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-gray-950/70 border border-gray-800">
+                    <p className="text-[11px] uppercase tracking-wider text-gray-400">
+                      Avg. Entry
+                    </p>
+                    <p className="text-base font-bold text-white tabular-nums mt-1">
+                      {formatCurrency(
+                        rangeStats?.insights.average_transaction_amount ?? 0
+                      )}
+                    </p>
+                    <p className="text-xs text-gray-500 mt-0.5">Per transaction</p>
+                  </div>
+                </div>
+              )}
+            </Card>
+          </div>
+        </div>
+
+        {/* Row 3: Monthly Trends Bar Chart */}
+        <Card className="p-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+            <div>
+              <h2 className="text-base font-semibold text-gray-100">
+                Year-to-Date Monthly Cash Flow
+              </h2>
+              <p className="text-xs text-gray-400 mt-0.5">
+                Monthly income vs. expenses through the current month
+              </p>
+            </div>
+
+            {trendHighlights && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300">
+                  Best net: <strong>{trendHighlights.bestSavings.month_name}</strong> (
+                  {formatNet(trendHighlights.bestSavings.balance)})
+                </span>
+                {trendHighlights.highestExpense.expenses > 0 && (
+                  <span className="px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300">
+                    Peak spend:{' '}
+                    <strong>{trendHighlights.highestExpense.month_name}</strong> (
+                    {formatCurrency(trendHighlights.highestExpense.expenses)})
+                  </span>
+                )}
               </div>
             )}
           </div>
 
-          {/* Income Breakdown */}
-          <div className="bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-700">
-            <h3 className="text-lg font-semibold text-gray-100 mb-4">Income Breakdown</h3>
-            {incomeBreakdown.length > 0 ? (
-              <div className="h-80">
-                <Pie data={incomeChartData} options={pieChartOptions} />
-              </div>
-            ) : (
-              <div className="flex items-center justify-center h-80 text-gray-400">
-                <p>No income data available</p>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Monthly Trends */}
-        <div className="bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-700 mb-8">
-          <h3 className="text-lg font-semibold text-gray-100 mb-4">Monthly Trends</h3>
-          {monthlyTrends.length > 0 ? (
-            <div className="h-80">
-              <Line data={trendsChartData} options={chartOptions} />
-            </div>
+          {initialLoading ? (
+            <Skeleton className="h-72" />
+          ) : activeMonths.length === 0 ? (
+            <EmptyState
+              title="No monthly trend data yet"
+              description="Once you log transactions, monthly income and expense bars will appear here."
+            />
           ) : (
-            <div className="flex items-center justify-center h-80 text-gray-400">
-              <p>No trend data available</p>
+            <div className="h-72">
+              <Bar data={trendsChartData} options={trendsChartOptions} />
             </div>
           )}
-        </div>
+        </Card>
 
-        {/* Financial Insights & Recommendations */}
-        {stats && (
-          <div className="bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-700 mb-8">
-            <h3 className="text-lg font-semibold text-gray-100 mb-4">Financial Insights & Recommendations</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <h4 className="font-medium text-gray-200 mb-3">💡 Key Insights</h4>
-                <ul className="space-y-2 text-sm">
-                  {stats.changes && stats.changes.income_change > 0 && (
-                    <li className="flex items-start gap-2">
-                      <span className="text-green-400 mt-1">✓</span>
-                      <span className="text-gray-300">Your income has increased by {stats.changes.income_change.toFixed(1)}% compared to last month</span>
-                    </li>
-                  )}
-                  {stats.changes && stats.changes.expense_change > 0 && (
-                    <li className="flex items-start gap-2">
-                      <span className="text-red-400 mt-1">⚠</span>
-                      <span className="text-gray-300">Your expenses have increased by {stats.changes.expense_change.toFixed(1)}% compared to last month</span>
-                    </li>
-                  )}
-                  {stats.changes && stats.changes.expense_change < 0 && (
-                    <li className="flex items-start gap-2">
-                      <span className="text-green-400 mt-1">✓</span>
-                      <span className="text-gray-300">Great job! Your expenses decreased by {Math.abs(stats.changes.expense_change).toFixed(1)}% compared to last month</span>
-                    </li>
-                  )}
-                  {stats.insights.highest_expense_category && (
-                    <li className="flex items-start gap-2">
-                      <span className="text-blue-400 mt-1">ℹ</span>
-                      <span className="text-gray-300">Your highest expense category is {stats.insights.highest_expense_category.replace('_', ' ').toLowerCase()}</span>
-                    </li>
-                  )}
-                </ul>
-              </div>
-              <div>
-                <h4 className="font-medium text-gray-200 mb-3">📈 Recommendations</h4>
-                <ul className="space-y-2 text-sm">
-                  {stats.changes && stats.changes.expense_change > 10 && (
-                    <li className="flex items-start gap-2">
-                      <span className="text-amber-400 mt-1">💡</span>
-                      <span className="text-gray-300">Consider reviewing your spending patterns to identify areas for cost reduction</span>
-                    </li>
-                  )}
-                  {stats.insights.highest_expense_category === 'food' && stats.insights.highest_expense_amount > 500 && (
-                    <li className="flex items-start gap-2">
-                      <span className="text-amber-400 mt-1">💡</span>
-                      <span className="text-gray-300">Consider meal planning and cooking at home to reduce food expenses</span>
-                    </li>
-                  )}
-                  {stats.insights.highest_expense_category === 'entertainment' && stats.insights.highest_expense_amount > 300 && (
-                    <li className="flex items-start gap-2">
-                      <span className="text-amber-400 mt-1">💡</span>
-                      <span className="text-gray-300">Look for free or low-cost entertainment alternatives to reduce spending</span>
-                    </li>
-                  )}
-                  {stats.changes && stats.changes.income_change > 0 && (
-                    <li className="flex items-start gap-2">
-                      <span className="text-green-400 mt-1">💡</span>
-                      <span className="text-gray-300">Great! Consider saving or investing the extra income for future goals</span>
-                    </li>
-                  )}
-                  <li className="flex items-start gap-2">
-                    <span className="text-blue-400 mt-1">💡</span>
-                    <span className="text-gray-300">Set up automatic transfers to savings to build an emergency fund</span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Spending Trend Analysis */}
-        {monthlyTrends.length > 0 && (
-          <div className="bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-700 mb-8">
-            <h3 className="text-lg font-semibold text-gray-100 mb-4">Spending Trend Analysis</h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="bg-blue-900 p-4 rounded-lg">
-                <h4 className="font-medium text-blue-100 mb-2">Highest Income Month</h4>
-                <p className="text-2xl font-bold text-blue-200">
-                  {monthlyTrends.reduce((prev, current) => 
-                    prev.income > current.income ? prev : current
-                  ).month_name}
-                </p>
-                <p className="text-sm text-blue-300">
-                  ${monthlyTrends.reduce((prev, current) => 
-                    prev.income > current.income ? prev : current
-                  ).income.toFixed(2)}
-                </p>
-              </div>
-              <div className="bg-red-900 p-4 rounded-lg">
-                <h4 className="font-medium text-red-100 mb-2">Highest Expense Month</h4>
-                <p className="text-2xl font-bold text-red-200">
-                  {monthlyTrends.reduce((prev, current) => 
-                    prev.expenses > current.expenses ? prev : current
-                  ).month_name}
-                </p>
-                <p className="text-sm text-red-300">
-                  ${monthlyTrends.reduce((prev, current) => 
-                    prev.expenses > current.expenses ? prev : current
-                  ).expenses.toFixed(2)}
-                </p>
-              </div>
-              <div className="bg-green-900 p-4 rounded-lg">
-                <h4 className="font-medium text-green-100 mb-2">Best Savings Month</h4>
-                <p className="text-2xl font-bold text-green-200">
-                  {monthlyTrends.reduce((prev, current) => 
-                    prev.balance > current.balance ? prev : current
-                  ).month_name}
-                </p>
-                <p className="text-sm text-green-300">
-                  ${monthlyTrends.reduce((prev, current) => 
-                    prev.balance > current.balance ? prev : current
-                  ).balance.toFixed(2)}
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Category Tables */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-          {/* Expense Categories Table */}
-          <div className="bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-700">
-            <h3 className="text-lg font-semibold text-gray-100 mb-4">Expense Categories</h3>
-            {expenseBreakdown.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-gray-600">
-                      <th className="text-left py-2 font-medium text-gray-300">Category</th>
-                      <th className="text-right py-2 font-medium text-gray-300">Amount</th>
-                      <th className="text-right py-2 font-medium text-gray-300">%</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {expenseBreakdown.map((item, index) => (
-                      <tr key={index} className="border-b border-gray-700">
-                        <td className="py-3 text-gray-200">{item.category.replace('_', ' ').toUpperCase()}</td>
-                        <td className="py-3 text-right text-gray-200">${item.amount.toFixed(2)}</td>
-                        <td className="py-3 text-right text-gray-400">{item.percentage.toFixed(1)}%</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+        {/* Row 4: Income Sources (7 cols) + Takeaways & Recommendations (5 cols) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <Card className="p-6 lg:col-span-7">
+            <CardHeader
+              title="Income Sources"
+              subtitle={`Where income came from (${periodDescription.toLowerCase()})`}
+            />
+            {initialLoading ? (
+              <Skeleton className="h-56" />
             ) : (
-              <p className="text-gray-400">No expense data available</p>
+              <CategoryBreakdownSection
+                items={incomeBreakdown}
+                emptyMessage="No income recorded in this period"
+              />
             )}
-          </div>
+          </Card>
 
-          {/* Income Categories Table */}
-          <div className="bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-700">
-            <h3 className="text-lg font-semibold text-gray-100 mb-4">Income Categories</h3>
-            {incomeBreakdown.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-gray-600">
-                      <th className="text-left py-2 font-medium text-gray-300">Category</th>
-                      <th className="text-right py-2 font-medium text-gray-300">Amount</th>
-                      <th className="text-right py-2 font-medium text-gray-300">%</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {incomeBreakdown.map((item, index) => (
-                      <tr key={index} className="border-b border-gray-700">
-                        <td className="py-3 text-gray-200">{item.category.replace('_', ' ').toUpperCase()}</td>
-                        <td className="py-3 text-right text-gray-200">${item.amount.toFixed(2)}</td>
-                        <td className="py-3 text-right text-gray-400">{item.percentage.toFixed(1)}%</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          <Card className="p-6 lg:col-span-5">
+            <CardHeader
+              title="Key Takeaways"
+              subtitle="Prioritized signals from your numbers"
+              action={
+                !user?.budget_goal ? (
+                  <Link
+                    to="/profile#budget"
+                    className="text-xs font-medium text-indigo-400 hover:text-indigo-300"
+                  >
+                    Set budget →
+                  </Link>
+                ) : undefined
+              }
+            />
+
+            {initialLoading ? (
+              <div className="space-y-3">
+                <Skeleton className="h-16" />
+                <Skeleton className="h-16" />
+                <Skeleton className="h-16" />
               </div>
+            ) : takeaways.length === 0 ? (
+              <p className="text-xs text-gray-400 py-4">
+                Add a few transactions to unlock tailored observations.
+              </p>
             ) : (
-              <p className="text-gray-400">No income data available</p>
+              <div className="space-y-3">
+                {takeaways.map((item, idx) => {
+                  const badgeStyles =
+                    item.tone === 'good'
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                      : item.tone === 'warn'
+                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                      : 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30';
+                  const icon =
+                    item.tone === 'good' ? '✓' : item.tone === 'warn' ? '!' : '💡';
+
+                  return (
+                    <div
+                      key={idx}
+                      className="flex items-start gap-3 p-3.5 rounded-xl bg-gray-950/70 border border-gray-800"
+                    >
+                      <span
+                        className={`w-6 h-6 rounded-lg border text-xs font-bold flex items-center justify-center flex-shrink-0 mt-0.5 ${badgeStyles}`}
+                      >
+                        {icon}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-semibold text-gray-100">
+                          {item.title}
+                        </p>
+                        <p className="text-xs text-gray-400 mt-0.5 leading-relaxed">
+                          {item.detail}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             )}
-          </div>
+          </Card>
         </div>
       </div>
     </div>
@@ -617,4 +767,3 @@ const Insights: React.FC = () => {
 };
 
 export default Insights;
-

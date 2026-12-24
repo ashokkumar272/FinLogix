@@ -1,545 +1,724 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Transaction } from '../types/transaction';
 import { transactionService } from '../services/transactionService';
 import InputField from '../components/InputField';
+import {
+  getCategoriesForType,
+  getCategoryMeta,
+  parseServerDate,
+  toDateInputValue,
+  toTimeInputValue,
+} from '../utils/format';
+import { Alert, Card, buttonClass } from '../components/ui';
 
 interface LocationState {
   transaction?: Transaction;
   mode?: 'add' | 'edit';
   initialType?: 'income' | 'expense';
+  from?: string;
 }
 
-const incomeCategories = [
-  'salary',
-  'freelance', 
-  'business',
-  'investment',
-  'other_income'
-];
+interface FieldErrors {
+  amount?: string;
+  category?: string;
+  date?: string;
+}
 
-const expenseCategories = [
-  'food',
-  'transportation',
-  'housing', 
-  'utilities',
-  'healthcare',
-  'entertainment',
-  'shopping',
-  'education',
-  'travel',
-  'other_expense'
-];
+const formatDuration = (seconds: number): string => {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+};
 
 const AddTransaction: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { transaction, mode = 'add', initialType } = (location.state as LocationState) || {};
-  
+  const {
+    transaction,
+    mode = 'add',
+    initialType,
+    from,
+  } = (location.state as LocationState) || {};
+
+  const originPath = from || '/transactions';
+  const existingParsedDate = transaction
+    ? parseServerDate(transaction.createdAt || transaction.date)
+    : null;
+
   const [formData, setFormData] = useState({
-    date: transaction?.date || new Date().toISOString().split('T')[0],
-    time: transaction?.date ? new Date(transaction.date).toTimeString().slice(0, 5) : new Date().toTimeString().slice(0, 5),
+    type: (transaction?.type || initialType || 'expense') as 'income' | 'expense',
     amount: transaction?.amount?.toString() || '',
     category: transaction?.category || '',
+    date: existingParsedDate
+      ? toDateInputValue(existingParsedDate)
+      : toDateInputValue(new Date()),
+    time: existingParsedDate
+      ? toTimeInputValue(existingParsedDate)
+      : toTimeInputValue(new Date()),
     notes: transaction?.notes || '',
-    type: transaction?.type || initialType || 'expense' as 'income' | 'expense'
   });
 
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [bannerSuccess, setBannerSuccess] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
-  
-  // Audio memo state
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // Voice memo state
+  const [existingMemoFilename, setExistingMemoFilename] = useState<string | undefined>(
+    transaction?.audio_memo_filename
+  );
+  const [existingMemoPreviewUrl, setExistingMemoPreviewUrl] = useState<string | null>(null);
   const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
+
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const timerRef = useRef<number | null>(null);
 
-  const getAvailableCategories = () => {
-    return formData.type === 'income' ? incomeCategories : expenseCategories;
-  };
-
-  // Reset category when type changes
+  // Auto-focus amount input in add mode
   useEffect(() => {
-    const availableCategories = formData.type === 'income' ? incomeCategories : expenseCategories;
-    if (formData.category && !availableCategories.includes(formData.category)) {
-      setFormData(prev => ({ ...prev, category: '' }));
+    if (mode === 'add') {
+      amountInputRef.current?.focus();
+    }
+  }, [mode]);
+
+  // Clean up object URLs and recording timers on unmount
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) window.clearInterval(timerRef.current);
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+    };
+  }, []);
+
+  // Reset category when switching between income & expense if invalid
+  useEffect(() => {
+    const allowed = getCategoriesForType(formData.type);
+    if (formData.category && !allowed.includes(formData.category)) {
+      setFormData((prev) => ({ ...prev, category: '' }));
     }
   }, [formData.type, formData.category]);
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+  const availableCategories = getCategoriesForType(formData.type);
+
+  const handleFieldChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
+  ) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
-    
-    // Clear error when user starts typing
-    if (error) setError(null);
+    setFormData((prev) => ({ ...prev, [name]: value }));
+    if (fieldErrors[name as keyof FieldErrors]) {
+      setFieldErrors((prev) => ({ ...prev, [name]: undefined }));
+    }
+    if (formError) setFormError(null);
+    if (bannerSuccess) setBannerSuccess(null);
   };
 
-  const validateForm = () => {
-    if (!formData.amount || parseFloat(formData.amount) <= 0) {
-      setError('Please enter a valid amount');
-      return false;
+  const validateForm = (): boolean => {
+    const nextErrors: FieldErrors = {};
+    const parsedAmount = parseFloat(formData.amount);
+    if (!formData.amount || Number.isNaN(parsedAmount) || parsedAmount <= 0) {
+      nextErrors.amount = 'Enter an amount greater than 0';
     }
     if (!formData.category) {
-      setError('Please select a category');
-      return false;
+      nextErrors.category = 'Choose a category';
     }
     if (!formData.date) {
-      setError('Please select a date');
-      return false;
+      nextErrors.date = 'Choose a date';
     }
-    return true;
+    setFieldErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    
+  const saveTransaction = async (addAnother: boolean) => {
     if (!validateForm()) return;
 
     setIsSubmitting(true);
-    setError(null);
+    setFormError(null);
+    setBannerSuccess(null);
 
     try {
-      const transactionData = {
-        date: `${formData.date}T${formData.time}:00`,
+      const timePart = formData.time || '00:00';
+      const localDateTime = new Date(`${formData.date}T${timePart}:00`);
+      const isoTimestamp = Number.isNaN(localDateTime.getTime())
+        ? new Date().toISOString()
+        : localDateTime.toISOString();
+
+      const payload = {
         amount: parseFloat(formData.amount),
         category: formData.category,
-        notes: formData.notes,
-        type: formData.type
+        notes: formData.notes.trim(),
+        type: formData.type,
+        date: isoTimestamp,
       };
 
       if (mode === 'add') {
-        await transactionService.createTransactionWithAudio(transactionData, audioBlob || undefined);
-        setSuccess('Transaction added successfully!');
+        await transactionService.createTransactionWithAudio(
+          payload,
+          audioBlob || undefined
+        );
       } else if (transaction) {
-        await transactionService.updateTransactionWithAudio(transaction.id, transactionData, audioBlob || undefined);
-        setSuccess('Transaction updated successfully!');
+        await transactionService.updateTransactionWithAudio(
+          transaction.id,
+          payload,
+          audioBlob || undefined
+        );
       }
 
-      // Reset form after successful submission
-      if (mode === 'add') {
-        setFormData({
-          date: new Date().toISOString().split('T')[0],
-          time: new Date().toTimeString().slice(0, 5),
+      if (addAnother && mode === 'add') {
+        setFormData((prev) => ({
+          ...prev,
           amount: '',
-          category: '',
           notes: '',
-          type: 'expense'
-        });
-        setAudioBlob(null);
-        setAudioUrl(null);
+          time: toTimeInputValue(new Date()),
+        }));
+        clearNewAudio();
+        setBannerSuccess('Transaction saved — ready to log the next one.');
+        amountInputRef.current?.focus();
+      } else {
+        navigate(originPath);
       }
-
-      // Navigate back to transactions after a short delay
-      setTimeout(() => {
-        navigate('/transactions');
-      }, 1500);
-
     } catch (err: any) {
       console.error('Error saving transaction:', err);
-      setError('Failed to save transaction. Please try again.');
+      setFormError(
+        err.response?.data?.error || 'Failed to save transaction. Please try again.'
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Audio recording functions
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    saveTransaction(false);
+  };
+
+  const handleDeleteTransaction = async () => {
+    if (!transaction) return;
+    setIsSubmitting(true);
+    try {
+      await transactionService.deleteTransaction(transaction.id);
+      navigate(originPath);
+    } catch (err) {
+      console.error('Error deleting transaction:', err);
+      setFormError('Failed to delete transaction. Please try again.');
+      setIsSubmitting(false);
+    }
+  };
+
+  // Voice memo handlers
   const startRecording = async () => {
     try {
+      setFormError(null);
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
-      
+
       const chunks: Blob[] = [];
-      
       mediaRecorder.ondataavailable = (e) => {
-        if (e.data.size > 0) {
-          chunks.push(e.data);
-        }
+        if (e.data.size > 0) chunks.push(e.data);
       };
-      
+
       mediaRecorder.onstop = () => {
         const blob = new Blob(chunks, { type: 'audio/webm' });
+        if (audioUrl) URL.revokeObjectURL(audioUrl);
         setAudioBlob(blob);
         setAudioUrl(URL.createObjectURL(blob));
-        stream.getTracks().forEach(track => track.stop());
+        stream.getTracks().forEach((track) => track.stop());
       };
-      
+
       mediaRecorder.start();
+      setRecordingSeconds(0);
       setIsRecording(true);
+      timerRef.current = window.setInterval(() => {
+        setRecordingSeconds((s) => s + 1);
+      }, 1000);
     } catch (err) {
       console.error('Error accessing microphone:', err);
-      setError('Unable to access microphone. Please check permissions.');
+      setFormError('Unable to access microphone. Please check browser permissions.');
     }
   };
 
   const stopRecording = () => {
+    if (timerRef.current) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
     if (mediaRecorderRef.current && isRecording) {
       mediaRecorderRef.current.stop();
       setIsRecording(false);
     }
   };
 
-  const playAudio = () => {
-    if (audioUrl && audioRef.current) {
-      audioRef.current.play();
-      setIsPlaying(true);
-    }
-  };
-
-  const pauseAudio = () => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      setIsPlaying(false);
-    }
-  };
-
-  const deleteAudio = () => {
+  const clearNewAudio = () => {
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
     setAudioBlob(null);
     setAudioUrl(null);
-    setIsPlaying(false);
-    if (audioRef.current) {
-      audioRef.current.src = '';
-    }
   };
 
   const handleAudioUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file && file.type.startsWith('audio/')) {
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
       setAudioBlob(file);
       setAudioUrl(URL.createObjectURL(file));
     }
   };
 
+  const loadExistingMemoPreview = async () => {
+    if (!transaction) return;
+    try {
+      const url = await transactionService.getAudioMemo(transaction.id);
+      setExistingMemoPreviewUrl(url);
+    } catch (err) {
+      console.error('Error loading existing audio memo:', err);
+      setFormError('Could not load the attached voice memo.');
+    }
+  };
+
+  const removeExistingMemo = async () => {
+    if (!transaction) return;
+    try {
+      await transactionService.deleteAudioMemo(transaction.id);
+      if (existingMemoPreviewUrl) URL.revokeObjectURL(existingMemoPreviewUrl);
+      setExistingMemoPreviewUrl(null);
+      setExistingMemoFilename(undefined);
+    } catch (err) {
+      console.error('Error deleting existing audio memo:', err);
+      setFormError('Could not remove existing voice memo.');
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-gray-900">
-      <div className="max-w-2xl mx-auto px-4 py-8">
-        
-        {/* Header */}
-        <div className="mb-8">
-          <div className="flex items-center gap-4 mb-4">
-            <button
-              onClick={() => navigate('/transactions')}
-              className="p-2 text-gray-300 hover:text-gray-100 hover:bg-gray-800 rounded-lg transition-colors"
-            >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-              </svg>
-            </button>
-            <h1 className="text-2xl font-bold text-gray-100">
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-4 mb-6">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigate(originPath)}
+            aria-label="Go back"
+            className="p-2 rounded-xl bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-300 hover:text-white transition-colors"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M10 19l-7-7m0 0l7-7m-7 7h18"
+              />
+            </svg>
+          </button>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold text-white">
               {mode === 'add' ? 'Add Transaction' : 'Edit Transaction'}
             </h1>
+            <p className="text-xs text-gray-400 mt-0.5">
+              {mode === 'add'
+                ? 'Log an expense or income in seconds'
+                : 'Update details or remove this transaction'}
+            </p>
           </div>
-          <p className="text-gray-300">
-            {mode === 'add' ? 'Record your income or expense' : 'Update your transaction details'}
-          </p>
         </div>
 
-        {/* Success/Error Messages */}
-        {success && (
-          <div className="mb-6 bg-green-900 border border-green-700 text-green-100 px-4 py-3 rounded-lg">
-            <div className="flex items-center gap-2">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-              <p className="text-sm">{success}</p>
-            </div>
-          </div>
-        )}
-
-        {error && (
-          <div className="mb-6 bg-red-900 border border-red-700 text-red-100 px-4 py-3 rounded-lg">
-            <div className="flex items-center gap-2">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <p className="text-sm">{error}</p>
-            </div>
-          </div>
-        )}
-
-        {/* Main Form */}
-        <div className="bg-gray-800 rounded-lg shadow-sm border border-gray-700 p-6">
-          <form onSubmit={handleSubmit} className="space-y-6">
-            
-            {/* Transaction Type */}
-            <div>
-              <label className="block mb-3 text-sm font-medium text-gray-300">
-                Transaction Type
-              </label>
-              <div className="grid grid-cols-2 gap-4">
+        {mode === 'edit' && transaction && (
+          <div>
+            {confirmDelete ? (
+              <div className="flex items-center gap-2 bg-rose-950/70 border border-rose-500/30 rounded-xl px-3 py-1.5">
+                <span className="text-xs text-rose-200">Delete?</span>
                 <button
                   type="button"
-                  onClick={() => setFormData(prev => ({ ...prev, type: 'expense' }))}
-                  className={`p-4 rounded-lg border-2 transition-colors ${
-                    formData.type === 'expense'
-                      ? 'border-red-500 bg-red-900 text-red-100'
-                      : 'border-gray-600 hover:border-gray-500 bg-gray-700 text-gray-300'
-                  }`}
+                  disabled={isSubmitting}
+                  onClick={handleDeleteTransaction}
+                  className="text-xs font-semibold text-rose-300 hover:text-white"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className={`p-2 rounded-full ${
-                      formData.type === 'expense' ? 'bg-red-800' : 'bg-gray-600'
-                    }`}>
-                      <svg className="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 13l-5 5m0 0l-5-5m5 5V6" />
-                      </svg>
-                    </div>
-                    <div className="text-left">
-                      <div className="font-medium">Expense</div>
-                      <div className="text-sm text-gray-400">Money going out</div>
-                    </div>
-                  </div>
+                  Confirm
                 </button>
-                
                 <button
                   type="button"
-                  onClick={() => setFormData(prev => ({ ...prev, type: 'income' }))}
-                  className={`p-4 rounded-lg border-2 transition-colors ${
-                    formData.type === 'income'
-                      ? 'border-green-500 bg-green-900 text-green-100'
-                      : 'border-gray-600 hover:border-gray-500 bg-gray-700 text-gray-300'
-                  }`}
+                  onClick={() => setConfirmDelete(false)}
+                  className="text-xs text-gray-400 hover:text-gray-200"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className={`p-2 rounded-full ${
-                      formData.type === 'income' ? 'bg-green-800' : 'bg-gray-600'
-                    }`}>
-                      <svg className="w-5 h-5 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 11l5-5m0 0l5 5m-5-5v12" />
-                      </svg>
-                    </div>
-                    <div className="text-left">
-                      <div className="font-medium">Income</div>
-                      <div className="text-sm text-gray-400">Money coming in</div>
-                    </div>
-                  </div>
+                  Cancel
                 </button>
               </div>
-            </div>
-
-            {/* Amount */}
-            <div>
-              <label className="block mb-2 text-sm font-medium text-gray-300">
-                Amount *
-              </label>
-              <div className="relative">
-                <span className="absolute left-3 top-3 text-gray-400">$</span>
-                <input
-                  type="number"
-                  name="amount"
-                  value={formData.amount}
-                  onChange={handleInputChange}
-                  placeholder="0.00"
-                  step="0.01"
-                  min="0"
-                  className="w-full pl-8 pr-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-                  required
-                />
-              </div>
-            </div>
-
-            {/* Date and Time */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <InputField
-                type="date"
-                name="date"
-                label="Date *"
-                value={formData.date}
-                onChange={handleInputChange}
-                required
-              />
-              <InputField
-                type="time"
-                name="time"
-                label="Time"
-                value={formData.time}
-                onChange={handleInputChange}
-              />
-            </div>
-
-            {/* Category */}
-            <div>
-              <label className="block mb-2 text-sm font-medium text-gray-300">
-                Category *
-              </label>
-              <select
-                name="category"
-                value={formData.category}
-                onChange={handleInputChange}
-                className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-                required
-              >
-                <option value="">Select a category</option>
-                {getAvailableCategories().map((category) => (
-                  <option key={category} value={category}>
-                    {category.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Notes */}
-            <div>
-              <label className="block mb-2 text-sm font-medium text-gray-300">
-                Notes
-              </label>
-              <textarea
-                name="notes"
-                value={formData.notes}
-                onChange={handleInputChange}
-                placeholder="Add any additional details..."
-                rows={4}
-                className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all resize-none"
-              />
-            </div>
-
-            {/* Audio Memo */}
-            <div>
-              <label className="block mb-3 text-sm font-medium text-gray-300">
-                Audio Memo
-              </label>
-              <div className="rounded-lg p-4 bg-gray-700">
-                {!audioUrl ? (
-                  <div className="space-y-3">
-                    <div className="flex gap-3">
-                      <button
-                        type="button"
-                        onClick={isRecording ? stopRecording : startRecording}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${
-                          isRecording
-                            ? 'bg-red-600 hover:bg-red-700 text-white'
-                            : 'bg-blue-600 hover:bg-blue-700 text-white'
-                        }`}
-                      >
-                        {isRecording ? (
-                          <>
-                            <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                              <path d="M6 6h4v12H6zm8-6h4v12h-4z"/>
-                            </svg>
-                            Stop Recording
-                          </>
-                        ) : (
-                          <>
-                            <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                              <path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/>
-                            </svg>
-                            Start Recording
-                          </>
-                        )}
-                      </button>
-                      
-                      <div className="flex items-center">
-                        <label className="flex items-center gap-2 px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg cursor-pointer transition-colors">
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-                          </svg>
-                          Upload Audio
-                          <input
-                            type="file"
-                            accept="audio/*"
-                            onChange={handleAudioUpload}
-                            className="hidden"
-                          />
-                        </label>
-                      </div>
-                    </div>
-                    
-                    {isRecording && (
-                      <div className="flex items-center gap-2 text-red-600">
-                        <div className="w-3 h-3 bg-red-600 rounded-full animate-pulse"></div>
-                        <span className="text-sm font-medium">Recording...</span>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={isPlaying ? pauseAudio : playAudio}
-                        className="flex items-center gap-2 px-3 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors"
-                      >
-                        {isPlaying ? (
-                          <>
-                            <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                              <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
-                            </svg>
-                            Pause
-                          </>
-                        ) : (
-                          <>
-                            <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                              <path d="M8 5v14l11-7z"/>
-                            </svg>
-                            Play
-                          </>
-                        )}
-                      </button>
-                      <span className="text-sm text-gray-600">Audio memo attached</span>
-                    </div>
-                    
-                    <button
-                      type="button"
-                      onClick={deleteAudio}
-                      className="flex items-center gap-2 px-3 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                      </svg>
-                      Delete
-                    </button>
-                  </div>
-                )}
-                
-                {audioUrl && (
-                  <audio
-                    ref={audioRef}
-                    src={audioUrl}
-                    onEnded={() => setIsPlaying(false)}
-                    className="hidden"
-                  />
-                )}
-              </div>
-            </div>
-
-            {/* Submit Buttons */}
-            <div className="flex gap-4 pt-6">
+            ) : (
               <button
                 type="button"
-                onClick={() => navigate('/transactions')}
-                className="flex-1 px-6 py-3 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
+                onClick={() => setConfirmDelete(true)}
+                className={buttonClass('danger', 'sm')}
               >
-                Cancel
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={1.8}
+                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                  />
+                </svg>
+                Delete
               </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {bannerSuccess && (
+        <Alert
+          variant="success"
+          message={bannerSuccess}
+          onDismiss={() => setBannerSuccess(null)}
+          className="mb-5"
+        />
+      )}
+
+      {formError && (
+        <Alert
+          variant="error"
+          message={formError}
+          onDismiss={() => setFormError(null)}
+          className="mb-5"
+        />
+      )}
+
+      <Card className="p-6">
+        <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+          {/* 1. Type selector */}
+          <div>
+            <label className="block mb-2 text-xs font-medium text-gray-300">
+              Transaction type
+            </label>
+            <div className="grid grid-cols-2 gap-3">
               <button
-                type="submit"
-                disabled={isSubmitting}
-                className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white px-6 py-3 rounded-lg transition-colors flex items-center justify-center gap-2"
+                type="button"
+                onClick={() => setFormData((prev) => ({ ...prev, type: 'expense' }))}
+                className={`p-3.5 rounded-xl border text-left transition-all flex items-center gap-3 ${
+                  formData.type === 'expense'
+                    ? 'border-rose-500/70 bg-rose-500/10 text-white shadow-sm'
+                    : 'border-gray-800 bg-gray-950/60 text-gray-400 hover:border-gray-700 hover:text-gray-200'
+                }`}
               >
-                {isSubmitting ? (
-                  <>
-                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                    {mode === 'add' ? 'Adding...' : 'Saving...'}
-                  </>
-                ) : (
-                  <>
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                    </svg>
-                    {mode === 'add' ? 'Add Transaction' : 'Save Changes'}
-                  </>
-                )}
+                <span
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+                    formData.type === 'expense'
+                      ? 'bg-rose-500/20 text-rose-300'
+                      : 'bg-gray-800 text-gray-400'
+                  }`}
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M17 13l-5 5m0 0l-5-5m5 5V6"
+                    />
+                  </svg>
+                </span>
+                <div>
+                  <div className="text-sm font-semibold">Expense</div>
+                  <div className="text-xs text-gray-400">Money spent</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFormData((prev) => ({ ...prev, type: 'income' }))}
+                className={`p-3.5 rounded-xl border text-left transition-all flex items-center gap-3 ${
+                  formData.type === 'income'
+                    ? 'border-emerald-500/70 bg-emerald-500/10 text-white shadow-sm'
+                    : 'border-gray-800 bg-gray-950/60 text-gray-400 hover:border-gray-700 hover:text-gray-200'
+                }`}
+              >
+                <span
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+                    formData.type === 'income'
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-gray-800 text-gray-400'
+                  }`}
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M7 11l5-5m0 0l5 5m-5-5v12"
+                    />
+                  </svg>
+                </span>
+                <div>
+                  <div className="text-sm font-semibold">Income</div>
+                  <div className="text-xs text-gray-400">Money received</div>
+                </div>
               </button>
             </div>
-          </form>
-        </div>
-      </div>
+          </div>
+
+          {/* 2. Amount */}
+          <div>
+            <label
+              htmlFor="amount"
+              className="block mb-1.5 text-xs font-medium text-gray-300"
+            >
+              Amount *
+            </label>
+            <div className="relative">
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl font-semibold text-gray-400">
+                $
+              </span>
+              <input
+                ref={amountInputRef}
+                id="amount"
+                name="amount"
+                type="number"
+                inputMode="decimal"
+                value={formData.amount}
+                onChange={handleFieldChange}
+                placeholder="0.00"
+                step="0.01"
+                min="0"
+                className={`w-full pl-10 pr-4 py-3.5 text-2xl font-bold tabular-nums bg-gray-950/80 border ${
+                  fieldErrors.amount
+                    ? 'border-rose-500/70 focus:ring-rose-500/50'
+                    : 'border-gray-800 focus:ring-indigo-500/60 focus:border-indigo-500'
+                } rounded-xl text-white placeholder-gray-600 focus:outline-none focus:ring-2 transition-all`}
+              />
+            </div>
+            {fieldErrors.amount && (
+              <p className="mt-1 text-xs text-rose-400">{fieldErrors.amount}</p>
+            )}
+          </div>
+
+          {/* 3. Category chips */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <label className="text-xs font-medium text-gray-300">Category *</label>
+              {fieldErrors.category && (
+                <span className="text-xs text-rose-400">{fieldErrors.category}</span>
+              )}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {availableCategories.map((cat) => {
+                const meta = getCategoryMeta(cat);
+                const selected = formData.category === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      setFormData((prev) => ({ ...prev, category: cat }));
+                      if (fieldErrors.category) {
+                        setFieldErrors((prev) => ({ ...prev, category: undefined }));
+                      }
+                    }}
+                    className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left text-xs sm:text-sm font-medium transition-all ${
+                      selected
+                        ? 'bg-indigo-600/20 border-indigo-500 text-white shadow-sm'
+                        : 'bg-gray-950/60 border-gray-800 text-gray-300 hover:border-gray-700 hover:bg-gray-800/60'
+                    }`}
+                  >
+                    <span className="text-base flex-shrink-0">{meta.icon}</span>
+                    <span className="truncate">{meta.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 4. Date and Time */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <InputField
+              type="date"
+              name="date"
+              label="Date *"
+              value={formData.date}
+              onChange={handleFieldChange}
+              error={fieldErrors.date}
+              required
+            />
+            <InputField
+              type="time"
+              name="time"
+              label="Time"
+              value={formData.time}
+              onChange={handleFieldChange}
+            />
+          </div>
+
+          {/* 5. Note */}
+          <div>
+            <label
+              htmlFor="notes"
+              className="block mb-1.5 text-xs font-medium text-gray-300"
+            >
+              Note <span className="text-gray-500">(optional)</span>
+            </label>
+            <textarea
+              id="notes"
+              name="notes"
+              rows={3}
+              value={formData.notes}
+              onChange={handleFieldChange}
+              placeholder="What was this for?"
+              className="w-full px-3.5 py-2.5 bg-gray-950/80 border border-gray-800 rounded-xl text-sm text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500 transition-all resize-none"
+            />
+          </div>
+
+          {/* 6. Voice Memo */}
+          <div>
+            <label className="block mb-1.5 text-xs font-medium text-gray-300">
+              Voice memo <span className="text-gray-500">(optional)</span>
+            </label>
+
+            <div className="rounded-xl p-4 bg-gray-950/70 border border-gray-800 space-y-3">
+              {existingMemoFilename && !audioUrl && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-800">
+                  <div className="text-xs text-gray-300">
+                    🎙️ Existing voice memo attached.{' '}
+                    <span className="text-gray-500">
+                      Recording or uploading a new one will replace it.
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    {!existingMemoPreviewUrl && (
+                      <button
+                        type="button"
+                        onClick={loadExistingMemoPreview}
+                        className={buttonClass('secondary', 'sm')}
+                      >
+                        Listen
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={removeExistingMemo}
+                      className={buttonClass('danger', 'sm')}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {existingMemoPreviewUrl && !audioUrl && (
+                <audio controls src={existingMemoPreviewUrl} className="w-full h-9" />
+              )}
+
+              {!audioUrl ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={isRecording ? stopRecording : startRecording}
+                    className={
+                      isRecording
+                        ? buttonClass('danger', 'sm', '!bg-rose-600 !text-white')
+                        : buttonClass('secondary', 'sm')
+                    }
+                  >
+                    {isRecording ? (
+                      <>
+                        <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                        Stop ({formatDuration(recordingSeconds)})
+                      </>
+                    ) : (
+                      <>
+                        <svg className="w-4 h-4 text-indigo-400" fill="currentColor" viewBox="0 0 24 24">
+                          <path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z" />
+                        </svg>
+                        Record memo
+                      </>
+                    )}
+                  </button>
+
+                  {!isRecording && (
+                    <label className={`${buttonClass('outline', 'sm')} cursor-pointer`}>
+                      <svg
+                        className="w-4 h-4 text-gray-400"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={1.8}
+                          d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
+                        />
+                      </svg>
+                      Upload audio
+                      <input
+                        type="file"
+                        accept="audio/*"
+                        onChange={handleAudioUpload}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-emerald-400">
+                      ✓ Voice memo ready to save
+                    </span>
+                    <button
+                      type="button"
+                      onClick={clearNewAudio}
+                      className="text-xs text-rose-400 hover:text-rose-300 font-medium"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                  <audio controls src={audioUrl} className="w-full h-9" />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-4 border-t border-gray-800">
+            <button
+              type="button"
+              onClick={() => navigate(originPath)}
+              disabled={isSubmitting}
+              className={buttonClass('ghost', 'md')}
+            >
+              Cancel
+            </button>
+
+            {mode === 'add' && (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => saveTransaction(true)}
+                className={buttonClass('secondary', 'md')}
+              >
+                Save &amp; add another
+              </button>
+            )}
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className={buttonClass('primary', 'md')}
+            >
+              {isSubmitting ? (
+                <>
+                  <span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                  Saving...
+                </>
+              ) : mode === 'add' ? (
+                'Save transaction'
+              ) : (
+                'Save changes'
+              )}
+            </button>
+          </div>
+        </form>
+      </Card>
     </div>
   );
 };

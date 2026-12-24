@@ -1,33 +1,24 @@
 import React from 'react';
+import { TransactionFilter } from '../types/transaction';
+import { Segmented } from './ui';
 
 interface TabsProps {
-  activeTab: string;
-  onTabChange: (tab: string) => void;
+  activeTab: TransactionFilter;
+  onTabChange: (tab: TransactionFilter) => void;
+  counts?: { all: number; income: number; expense: number };
 }
 
-const TransactionTabs: React.FC<TabsProps> = ({ activeTab, onTabChange }) => {
-  const tabs = [
-    { id: 'all', label: 'All Transactions' },
-    { id: 'income', label: 'Income' },
-    { id: 'expense', label: 'Expenses' }
-  ];
-
+const TransactionTabs: React.FC<TabsProps> = ({ activeTab, onTabChange, counts }) => {
   return (
-    <div className="flex w-full">
-      {tabs.map((tab) => (
-        <button
-          key={tab.id}
-          onClick={() => onTabChange(tab.id)}
-          className={`px-4 py-2 text-sm w-full font-medium transition-colors ${
-            activeTab === tab.id
-              ? 'border-b-2 text-white'
-              : 'text-gray-300 hover:text-gray-100 hover:border-b-2'
-          }`}
-        >
-          {tab.label}
-        </button>
-      ))}
-    </div>
+    <Segmented<TransactionFilter>
+      value={activeTab}
+      onChange={onTabChange}
+      options={[
+        { value: 'all', label: 'All', count: counts?.all },
+        { value: 'income', label: 'Income', count: counts?.income },
+        { value: 'expense', label: 'Expenses', count: counts?.expense },
+      ]}
+    />
   );
 };
 

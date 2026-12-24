@@ -1,5 +1,6 @@
 import api from './api';
 import { Transaction } from '../types/transaction';
+import { BackendTransaction, convertBackendTransaction } from './transactionService';
 
 export interface DashboardSummary {
   summary: {
@@ -8,21 +9,7 @@ export interface DashboardSummary {
     balance: number;
     transaction_count: number;
   };
-  recent_transactions: BackendTransaction[];
-}
-
-export interface BackendTransaction {
-  id: number;
-  amount: number;
-  note: string;
-  category: string;
-  type: 'income' | 'expense';
-  created_at: string;
-  updated_at: string;
-}
-
-export interface DashboardTransactionsResponse {
-  transactions: BackendTransaction[];
+  recent_transactions: Transaction[];
 }
 
 export interface DateRangeParams {
@@ -30,56 +17,43 @@ export interface DateRangeParams {
   end_date?: string;
 }
 
-// Helper function to convert backend transaction to frontend format
-const convertTransaction = (backendTransaction: BackendTransaction): Transaction => ({
-  id: backendTransaction.id.toString(),
-  amount: backendTransaction.amount,
-  category: backendTransaction.category,
-  notes: backendTransaction.note || '',
-  type: backendTransaction.type,
-  date: new Date(backendTransaction.created_at).toISOString().split('T')[0]
-});
+const buildQuery = (params?: Record<string, string | number | undefined>): string => {
+  if (!params) return '';
+  const queryParams = new URLSearchParams();
+  Object.entries(params).forEach(([key, val]) => {
+    if (val !== undefined && val !== '') {
+      queryParams.append(key, String(val));
+    }
+  });
+  const qs = queryParams.toString();
+  return qs ? `?${qs}` : '';
+};
 
 export const dashboardService = {
   async getSummary(params?: DateRangeParams): Promise<DashboardSummary> {
-    const queryParams = new URLSearchParams();
-    
-    if (params?.start_date) {
-      queryParams.append('start_date', params.start_date);
-    }
-    
-    if (params?.end_date) {
-      queryParams.append('end_date', params.end_date);
-    }
-    
-    const url = `/dashboard/summary${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
-    const response = await api.get(url);
-    
-    return response.data;
-  },
-
-  async getTransactions(params?: DateRangeParams): Promise<{
-    transactions: Transaction[];
-  }> {
-    const queryParams = new URLSearchParams();
-    
-    if (params?.start_date) {
-      queryParams.append('start_date', params.start_date);
-    }
-    
-    if (params?.end_date) {
-      queryParams.append('end_date', params.end_date);
-    }
-    
-    const url = `/dashboard/transactions${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
-    const response = await api.get(url);
-    
+    const response = await api.get(`/dashboard/summary${buildQuery(params as Record<string, string | undefined>)}`);
     return {
-      transactions: response.data.transactions.map(convertTransaction)
+      summary: response.data.summary,
+      recent_transactions: (response.data.recent_transactions || []).map(
+        (t: BackendTransaction) => convertBackendTransaction(t)
+      ),
     };
   },
 
-  async getCategoryBreakdown(params?: DateRangeParams & { type?: 'income' | 'expense' }): Promise<{
+  async getTransactions(params?: DateRangeParams): Promise<{ transactions: Transaction[] }> {
+    const response = await api.get(
+      `/dashboard/transactions${buildQuery(params as Record<string, string | undefined>)}`
+    );
+    return {
+      transactions: (response.data.transactions || []).map((t: BackendTransaction) =>
+        convertBackendTransaction(t)
+      ),
+    };
+  },
+
+  async getCategoryBreakdown(
+    params?: DateRangeParams & { type?: 'income' | 'expense' }
+  ): Promise<{
     breakdown: Array<{
       category: string;
       amount: number;
@@ -88,23 +62,9 @@ export const dashboardService = {
     total_amount: number;
     type: string;
   }> {
-    const queryParams = new URLSearchParams();
-    
-    if (params?.start_date) {
-      queryParams.append('start_date', params.start_date);
-    }
-    
-    if (params?.end_date) {
-      queryParams.append('end_date', params.end_date);
-    }
-    
-    if (params?.type) {
-      queryParams.append('type', params.type);
-    }
-    
-    const url = `/dashboard/category-breakdown${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
-    const response = await api.get(url);
-    
+    const response = await api.get(
+      `/dashboard/category-breakdown${buildQuery(params as Record<string, string | undefined>)}`
+    );
     return response.data;
   },
 
@@ -118,23 +78,9 @@ export const dashboardService = {
     }>;
     year: number;
   }> {
-    const queryParams = new URLSearchParams();
-    
-    if (params?.start_date) {
-      queryParams.append('start_date', params.start_date);
-    }
-    
-    if (params?.end_date) {
-      queryParams.append('end_date', params.end_date);
-    }
-    
-    if (params?.year) {
-      queryParams.append('year', params.year.toString());
-    }
-    
-    const url = `/dashboard/monthly-trends${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
-    const response = await api.get(url);
-    
+    const response = await api.get(
+      `/dashboard/monthly-trends${buildQuery(params as Record<string, string | number | undefined>)}`
+    );
     return response.data;
   },
 
@@ -168,21 +114,11 @@ export const dashboardService = {
       };
     };
   }> {
-    const queryParams = new URLSearchParams();
-    
-    if (params?.start_date) {
-      queryParams.append('start_date', params.start_date);
-    }
-    
-    if (params?.end_date) {
-      queryParams.append('end_date', params.end_date);
-    }
-    
-    const url = `/dashboard/stats${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
-    const response = await api.get(url);
-    
+    const response = await api.get(
+      `/dashboard/stats${buildQuery(params as Record<string, string | undefined>)}`
+    );
     return response.data;
-  }
+  },
 };
 
 export default dashboardService;

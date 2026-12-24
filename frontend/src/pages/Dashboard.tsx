@@ -1,388 +1,568 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Transaction } from '../types/transaction';
 import { dashboardService, DashboardSummary } from '../services/dashboardService';
 import { useAuth } from '../contexts/AuthContext';
 import PersonalizedAdvice from '../components/PersonalizedAdvice';
+import PeriodSelector from '../components/PeriodSelector';
+import TransactionItem from '../components/TransactionItem';
+import {
+  CustomRange,
+  PeriodKey,
+  describePeriod,
+  formatCurrency,
+  formatDayLabel,
+  formatNet,
+  getCategoryMeta,
+  getGreeting,
+  getPeriodRange,
+  parseServerDate,
+} from '../utils/format';
+import {
+  Alert,
+  Card,
+  CardHeader,
+  EmptyState,
+  Skeleton,
+  StatCard,
+  buttonClass,
+} from '../components/ui';
 
-type DateFilter = 'today' | 'week' | 'month' | 'custom';
+const DASHBOARD_PERIODS: PeriodKey[] = ['today', 'week', 'month', 'custom'];
 
-interface DateRange {
-  start: string;
-  end: string;
+interface CategorySlice {
+  category: string;
+  amount: number;
+  percentage: number;
 }
 
 const Dashboard: React.FC = () => {
   const { user } = useAuth();
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const navigate = useNavigate();
+
+  const [period, setPeriod] = useState<PeriodKey>('month');
+  const [customRange, setCustomRange] = useState<CustomRange>({ start: '', end: '' });
+
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [topCategories, setTopCategories] = useState<CategorySlice[]>([]);
+  const [currentMonthExpenses, setCurrentMonthExpenses] = useState<number>(0);
+
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [dateFilter, setDateFilter] = useState<DateFilter>('month');
-  const [customDateRange, setCustomDateRange] = useState<DateRange>({
-    start: '',
-    end: ''
-  });
 
-  // Load dashboard data on component mount and when date filters change
+  const loadDashboardData = useCallback(
+    async (rangeParams: { start_date?: string; end_date?: string }) => {
+      try {
+        setIsRefreshing(true);
+        setError(null);
+
+        const thisMonthRange = getPeriodRange('month') || {};
+        const isCurrentMonthSelected =
+          rangeParams.start_date === thisMonthRange.start_date &&
+          rangeParams.end_date === thisMonthRange.end_date;
+
+        const [summaryRes, txRes, catRes, monthSummaryRes] = await Promise.all([
+          dashboardService.getSummary(rangeParams),
+          dashboardService.getTransactions(rangeParams),
+          dashboardService.getCategoryBreakdown({ ...rangeParams, type: 'expense' }),
+          isCurrentMonthSelected
+            ? Promise.resolve(null)
+            : dashboardService.getSummary(thisMonthRange),
+        ]);
+
+        setSummary(summaryRes);
+        setTransactions(txRes.transactions);
+        setTopCategories(
+          [...(catRes.breakdown || [])]
+            .sort((a, b) => b.amount - a.amount)
+            .slice(0, 5)
+        );
+        setCurrentMonthExpenses(
+          isCurrentMonthSelected
+            ? summaryRes.summary.total_expenses
+            : monthSummaryRes?.summary.total_expenses ?? 0
+        );
+      } catch (err) {
+        console.error('Error loading dashboard data:', err);
+        setError('Failed to load dashboard data. Please try again.');
+      } finally {
+        setInitialLoading(false);
+        setIsRefreshing(false);
+      }
+    },
+    []
+  );
+
+  // Load when preset period changes
   useEffect(() => {
-    loadDashboardData();
-  }, [user, dateFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (period === 'custom') return;
+    const range = getPeriodRange(period);
+    if (range) {
+      loadDashboardData(range);
+    }
+  }, [period, user, loadDashboardData]);
 
-  // Separate effect for custom date range to avoid excessive API calls
+  // Debounced load for custom date range once both dates are valid
   useEffect(() => {
-    if (dateFilter === 'custom' && customDateRange.start && customDateRange.end) {
-      // Add a small delay to avoid excessive API calls while user is still typing
-      const timeoutId = setTimeout(() => {
-        loadDashboardData();
-      }, 500);
-      
-      return () => clearTimeout(timeoutId);
-    }
-  }, [customDateRange, dateFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (period !== 'custom') return;
+    const range = getPeriodRange('custom', customRange);
+    if (!range) return;
+    const timer = window.setTimeout(() => {
+      loadDashboardData(range);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [period, customRange, loadDashboardData]);
 
-  const getDateRangeParams = () => {
-    const now = new Date();
-    let startDate: string | undefined;
-    let endDate: string | undefined;
-
-    switch (dateFilter) {
-      case 'today':
-        startDate = now.toISOString().split('T')[0];
-        endDate = now.toISOString().split('T')[0];
-        break;
-      case 'week':
-        const weekStart = new Date(now);
-        weekStart.setDate(now.getDate() - now.getDay());
-        startDate = weekStart.toISOString().split('T')[0];
-        endDate = now.toISOString().split('T')[0];
-        break;
-      case 'month':
-        startDate = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-        endDate = now.toISOString().split('T')[0];
-        break;
-      case 'custom':
-        if (customDateRange.start && customDateRange.end) {
-          startDate = customDateRange.start;
-          endDate = customDateRange.end;
-        }
-        break;
-      default:
-        break;
-    }
-
-    return { start_date: startDate, end_date: endDate };
+  const handleManualRefresh = () => {
+    const range = getPeriodRange(period, customRange);
+    if (range) loadDashboardData(range);
   };
 
-  const loadDashboardData = async () => {
-    try {
-      setIsLoading(true);
-      setError(null);
-      
-      const dateParams = getDateRangeParams();
-      
-      // Load summary and transactions in parallel
-      const [summaryResponse, transactionsResponse] = await Promise.all([
-        dashboardService.getSummary(dateParams),
-        dashboardService.getTransactions(dateParams)
-      ]);
-      
-      setSummary(summaryResponse);
-      setTransactions(transactionsResponse.transactions);
-      
-    } catch (err: any) {
-      console.error('Error loading dashboard data:', err);
-      setError('Failed to load dashboard data. Please try again.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // Calculate totals from backend summary data
   const totals = useMemo(() => {
     if (summary) {
       return {
         income: summary.summary.total_income,
         expenses: summary.summary.total_expenses,
-        balance: summary.summary.balance
+        net: summary.summary.balance,
+        count: summary.summary.transaction_count,
       };
     }
-    
-    // Fallback to frontend calculation if summary is not available
-    const income = transactions
-      .filter(t => t.type === 'income')
-      .reduce((sum, t) => sum + t.amount, 0);
-    
-    const expenses = transactions
-      .filter(t => t.type === 'expense')
-      .reduce((sum, t) => sum + t.amount, 0);
-    
+    let income = 0;
+    let expenses = 0;
+    transactions.forEach((t) => {
+      if (t.type === 'income') income += t.amount;
+      else expenses += t.amount;
+    });
     return {
       income,
       expenses,
-      balance: income - expenses
+      net: income - expenses,
+      count: transactions.length,
     };
   }, [summary, transactions]);
 
+  const typeCounts = useMemo(() => {
+    let incomeCount = 0;
+    let expenseCount = 0;
+    transactions.forEach((t) => {
+      if (t.type === 'income') incomeCount += 1;
+      else expenseCount += 1;
+    });
+    return { incomeCount, expenseCount };
+  }, [transactions]);
 
+  const recentTransactions = useMemo(() => {
+    return [...transactions]
+      .sort(
+        (a, b) =>
+          parseServerDate(b.createdAt || b.date).getTime() -
+          parseServerDate(a.createdAt || a.date).getTime()
+      )
+      .slice(0, 6);
+  }, [transactions]);
 
-  const getDateFilterLabel = () => {
-    switch (dateFilter) {
-      case 'today':
-        return 'Today';
-      case 'week':
-        return 'This Week';
-      case 'month':
-        return 'This Month';
-      case 'custom':
-        return 'Custom Range';
-      default:
-        return 'All Time';
-    }
-  };
+  const periodDescription = describePeriod(period, customRange);
+  const firstName = user?.name?.trim().split(/\s+/)[0] || 'there';
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-gray-900 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-400 mx-auto mb-4"></div>
-          <p className="text-gray-300">Loading dashboard...</p>
-        </div>
-      </div>
-    );
-  }
+  // Monthly budget progress (always compared against THIS month's expenses)
+  const budgetGoal = user?.budget_goal && user.budget_goal > 0 ? user.budget_goal : null;
+  const budgetPct = budgetGoal ? (currentMonthExpenses / budgetGoal) * 100 : 0;
+  const isOverBudget = budgetGoal ? currentMonthExpenses > budgetGoal : false;
+  const isNearBudget = budgetGoal ? !isOverBudget && budgetPct >= 80 : false;
+
+  const currentMonthName = new Date().toLocaleDateString('en-US', {
+    month: 'long',
+  });
 
   return (
-    <div className="min-h-screen bg-gray-900">
-      <div className="max-w-7xl mx-auto px-4 py-8">
-        
-        {/* Header */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-gray-100 mb-2">Dashboard</h1>
-              <p className="text-gray-300">Get an overview of your financial activity</p>
-            </div>
-            <button
-              onClick={loadDashboardData}
-              disabled={isLoading}
-              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
-            >
-              <svg className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-              {isLoading ? 'Loading...' : 'Refresh'}
-            </button>
-          </div>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+      {/* Header with compact PeriodSelector */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+            {getGreeting()}, {firstName}
+          </h1>
+          <p className="text-sm text-gray-400 mt-1">
+            Overview for <span className="text-gray-200 font-medium">{periodDescription}</span>
+          </p>
         </div>
 
-        {error && (
-          <div className="mb-6 bg-red-900 border border-red-700 text-red-100 px-4 py-3 rounded-lg">
-            <p className="text-sm">{error}</p>
-            <button 
-              onClick={() => setError(null)}
-              className="text-red-300 hover:text-red-100 text-sm font-medium mt-2"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {/* Budget Goal Progress */}
-        {user?.budget_goal && (
-          <div className="bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-700 mb-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-gray-100">Monthly Budget Goal</h3>
-              <Link 
-                to="/profile" 
-                className="text-sm text-blue-400 hover:text-blue-300"
-              >
-                Edit Goal
-              </Link>
-            </div>
-            <div className="space-y-3">
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-300">Budget Goal: ${user.budget_goal.toFixed(2)}</span>
-                <span className="text-gray-300">Current Expenses: ${totals.expenses.toFixed(2)}</span>
-              </div>
-              <div className="w-full bg-gray-700 rounded-full h-2">
-                <div 
-                  className={`h-2 rounded-full ${
-                    totals.expenses > user.budget_goal ? 'bg-red-500' : 'bg-green-500'
-                  }`}
-                  style={{ 
-                    width: `${Math.min((totals.expenses / user.budget_goal) * 100, 100)}%` 
-                  }}
-                ></div>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className={`${
-                  totals.expenses > user.budget_goal ? 'text-red-400' : 'text-green-400'
-                }`}>
-                  {totals.expenses > user.budget_goal 
-                    ? `Over budget by $${(totals.expenses - user.budget_goal).toFixed(2)}`
-                    : `Remaining: $${(user.budget_goal - totals.expenses).toFixed(2)}`
-                  }
-                </span>
-                <span className="text-gray-400">
-                  {((totals.expenses / user.budget_goal) * 100).toFixed(1)}%
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Date Filter */}
-        <div className="bg-gray-800 rounded-lg shadow-sm border border-gray-700 p-6 mb-6">
-          <h2 className="text-lg font-semibold text-gray-100 mb-4">Time Period</h2>
-          
-          <div className="flex flex-wrap gap-2 mb-4">
-            {(['today', 'week', 'month', 'custom'] as DateFilter[]).map((filter) => (
-              <button
-                key={filter}
-                onClick={() => {
-                  setDateFilter(filter);
-                  // Clear custom date range when switching away from custom
-                  if (filter !== 'custom') {
-                    setCustomDateRange({ start: '', end: '' });
-                  }
-                }}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                  dateFilter === filter
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                }`}
-              >
-                {filter === 'today' ? 'Today' :
-                 filter === 'week' ? 'This Week' :
-                 filter === 'month' ? 'This Month' :
-                 'Custom Range'}
-              </button>
-            ))}
-          </div>
-
-          {dateFilter === 'custom' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">Start Date</label>
-                <input
-                  type="date"
-                  value={customDateRange.start}
-                  onChange={(e) => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-600 bg-gray-700 text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">End Date</label>
-                <input
-                  type="date"
-                  value={customDateRange.end}
-                  onChange={(e) => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-600 bg-gray-700 text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div className="flex items-end">
-                <button
-                  onClick={loadDashboardData}
-                  disabled={!customDateRange.start || !customDateRange.end || isLoading}
-                  className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-600 disabled:cursor-not-allowed transition-colors"
-                >
-                  {isLoading ? 'Loading...' : 'Apply Filter'}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <div className="bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-700">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-300">Current Balance</p>
-                {isLoading ? (
-                  <div className="h-8 bg-gray-700 rounded animate-pulse mt-2"></div>
-                ) : (
-                  <p className={`text-3xl font-bold ${
-                    totals.balance >= 0 ? 'text-green-400' : 'text-red-400'
-                  }`}>
-                    ${totals.balance.toFixed(2)}
-                  </p>
-                )}
-                <p className="text-xs text-gray-400 mt-1">{getDateFilterLabel()}</p>
-              </div>
-              <div className={`p-3 rounded-full ${
-                totals.balance >= 0 ? 'bg-green-900' : 'bg-red-900'
-              }`}>
-                <svg className={`w-8 h-8 ${
-                  totals.balance >= 0 ? 'text-green-400' : 'text-red-400'
-                }`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
-                </svg>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-700">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-300">Total Income</p>
-                {isLoading ? (
-                  <div className="h-8 bg-gray-700 rounded animate-pulse mt-2"></div>
-                ) : (
-                  <p className="text-3xl font-bold text-green-400">
-                    ${totals.income.toFixed(2)}
-                  </p>
-                )}
-                <p className="text-xs text-gray-400 mt-1">{getDateFilterLabel()}</p>
-              </div>
-              <div className="p-3 bg-green-900 rounded-full">
-                <svg className="w-8 h-8 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 11l5-5m0 0l5 5m-5-5v12" />
-                </svg>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-700">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-300">Total Expenses</p>
-                {isLoading ? (
-                  <div className="h-8 bg-gray-700 rounded animate-pulse mt-2"></div>
-                ) : (
-                  <p className="text-3xl font-bold text-red-400">
-                    ${totals.expenses.toFixed(2)}
-                  </p>
-                )}
-                <p className="text-xs text-gray-400 mt-1">{getDateFilterLabel()}</p>
-              </div>
-              <div className="p-3 bg-red-900 rounded-full">
-                <svg className="w-8 h-8 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 13l-5 5m0 0l-5-5m5 5V6" />
-                </svg>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* View Insights Button */}
-        <div className="mb-8">
-          <Link
-            to="/insights"
-            className="bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 px-6 rounded-lg transition-colors shadow-sm inline-block"
+        <div className="flex flex-wrap items-center gap-2.5">
+          <PeriodSelector
+            options={DASHBOARD_PERIODS}
+            value={period}
+            onChange={(next) => {
+              setPeriod(next);
+              if (next !== 'custom') setCustomRange({ start: '', end: '' });
+            }}
+            customRange={customRange}
+            onCustomRangeChange={setCustomRange}
+          />
+          <button
+            type="button"
+            onClick={handleManualRefresh}
+            disabled={isRefreshing}
+            title="Refresh dashboard"
+            aria-label="Refresh dashboard"
+            className="p-2 rounded-xl bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-400 hover:text-white transition-colors disabled:opacity-50"
           >
-            View Insights
-          </Link>
+            <svg
+              className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-indigo-400' : ''}`}
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+              />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <Alert
+          variant="error"
+          message={error}
+          onDismiss={() => setError(null)}
+          className="mb-6"
+        />
+      )}
+
+      <div
+        className={`space-y-6 transition-opacity duration-150 ${
+          isRefreshing && !initialLoading ? 'opacity-75' : 'opacity-100'
+        }`}
+      >
+        {/* KPI Row */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <StatCard
+            label="Income"
+            value={formatCurrency(totals.income)}
+            hint={`${typeCounts.incomeCount} ${
+              typeCounts.incomeCount === 1 ? 'entry' : 'entries'
+            } · ${periodDescription}`}
+            tone="income"
+            loading={initialLoading}
+            icon={
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M7 11l5-5m0 0l5 5m-5-5v12"
+                />
+              </svg>
+            }
+          />
+
+          <StatCard
+            label="Expenses"
+            value={formatCurrency(totals.expenses)}
+            hint={`${typeCounts.expenseCount} ${
+              typeCounts.expenseCount === 1 ? 'entry' : 'entries'
+            } · ${periodDescription}`}
+            tone="expense"
+            loading={initialLoading}
+            icon={
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M17 13l-5 5m0 0l-5-5m5 5V6"
+                />
+              </svg>
+            }
+          />
+
+          <StatCard
+            label="Net Cash Flow"
+            value={formatNet(totals.net)}
+            hint={`${totals.count} total ${
+              totals.count === 1 ? 'transaction' : 'transactions'
+            } · ${periodDescription}`}
+            tone={totals.net >= 0 ? 'income' : 'expense'}
+            loading={initialLoading}
+            icon={
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"
+                />
+              </svg>
+            }
+          />
         </div>
 
-        {/* Personalized Advice */}
-        <div className="mb-8">
-          <PersonalizedAdvice monthlyBudgetGoal={user?.budget_goal} />
+        {/* Main 2-column grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Left: Recent Transactions */}
+          <Card className="p-6 lg:col-span-7 flex flex-col">
+            <CardHeader
+              title="Recent Transactions"
+              subtitle={`Latest activity in ${periodDescription.toLowerCase()}`}
+              action={
+                <div className="flex items-center gap-2">
+                  <Link
+                    to="/add-transaction"
+                    state={{ from: '/dashboard' }}
+                    className={buttonClass('secondary', 'sm')}
+                  >
+                    + Add
+                  </Link>
+                  <Link
+                    to="/transactions"
+                    className="text-xs font-medium text-indigo-400 hover:text-indigo-300 px-2 py-1"
+                  >
+                    View all →
+                  </Link>
+                </div>
+              }
+            />
+
+            {initialLoading ? (
+              <div className="space-y-2.5">
+                <Skeleton className="h-14" />
+                <Skeleton className="h-14" />
+                <Skeleton className="h-14" />
+                <Skeleton className="h-14" />
+              </div>
+            ) : recentTransactions.length === 0 ? (
+              <div className="flex-1 flex items-center justify-center">
+                <EmptyState
+                  icon={
+                    <svg
+                      className="w-6 h-6"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={1.8}
+                        d="M12 6v6m0 0v6m0-6h6m-6 0H6"
+                      />
+                    </svg>
+                  }
+                  title="No transactions in this period"
+                  description="Record an expense or income to see your activity right here."
+                  action={
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        to="/add-transaction"
+                        state={{ from: '/dashboard', initialType: 'expense' }}
+                        className={buttonClass('primary', 'sm')}
+                      >
+                        + Log expense
+                      </Link>
+                      <Link
+                        to="/add-transaction"
+                        state={{ from: '/dashboard', initialType: 'income' }}
+                        className={buttonClass('secondary', 'sm')}
+                      >
+                        + Log income
+                      </Link>
+                    </div>
+                  }
+                />
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {recentTransactions.map((tx) => {
+                  const dayLabel = formatDayLabel(new Date(`${tx.date}T00:00:00`));
+                  return (
+                    <div key={tx.id} className="relative">
+                      <TransactionItem
+                        transaction={{
+                          ...tx,
+                          notes: tx.notes ? `${dayLabel} · ${tx.notes}` : dayLabel,
+                        }}
+                        compact
+                        onEdit={() =>
+                          navigate('/add-transaction', {
+                            state: {
+                              transaction: tx,
+                              mode: 'edit',
+                              from: '/dashboard',
+                            },
+                          })
+                        }
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
+
+          {/* Right: Monthly Budget + Top Spending Categories */}
+          <div className="lg:col-span-5 space-y-6">
+            {/* Monthly Budget Card — always tracks current calendar month */}
+            <Card className="p-6">
+              <CardHeader
+                title="Monthly Budget"
+                subtitle={`${currentMonthName} spending vs. monthly target`}
+                action={
+                  <Link
+                    to="/profile#budget"
+                    className="text-xs font-medium text-indigo-400 hover:text-indigo-300"
+                  >
+                    {budgetGoal ? 'Edit goal' : 'Set goal →'}
+                  </Link>
+                }
+              />
+
+              {initialLoading ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-6 w-1/2" />
+                  <Skeleton className="h-3 w-full" />
+                  <Skeleton className="h-4 w-2/3" />
+                </div>
+              ) : budgetGoal ? (
+                <div className="space-y-3">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div>
+                      <span className="text-2xl font-bold text-white tabular-nums">
+                        {formatCurrency(currentMonthExpenses)}
+                      </span>
+                      <span className="text-xs text-gray-400 ml-1.5">
+                        of {formatCurrency(budgetGoal)}
+                      </span>
+                    </div>
+                    <span
+                      className={`text-xs font-semibold tabular-nums px-2 py-0.5 rounded-full ${
+                        isOverBudget
+                          ? 'bg-rose-500/15 text-rose-300'
+                          : isNearBudget
+                          ? 'bg-amber-500/15 text-amber-300'
+                          : 'bg-emerald-500/15 text-emerald-300'
+                      }`}
+                    >
+                      {budgetPct.toFixed(0)}%
+                    </span>
+                  </div>
+
+                  <div className="w-full h-2.5 rounded-full bg-gray-800 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        isOverBudget
+                          ? 'bg-rose-500'
+                          : isNearBudget
+                          ? 'bg-amber-400'
+                          : 'bg-emerald-500'
+                      }`}
+                      style={{ width: `${Math.min(budgetPct, 100)}%` }}
+                    />
+                  </div>
+
+                  <p
+                    className={`text-xs font-medium ${
+                      isOverBudget
+                        ? 'text-rose-400'
+                        : isNearBudget
+                        ? 'text-amber-300'
+                        : 'text-emerald-400'
+                    }`}
+                  >
+                    {isOverBudget
+                      ? `Over budget by ${formatCurrency(currentMonthExpenses - budgetGoal)}`
+                      : `${formatCurrency(
+                          budgetGoal - currentMonthExpenses
+                        )} remaining for ${currentMonthName}`}
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-xl bg-gray-950/70 border border-gray-800 p-4 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-medium text-gray-200">No monthly goal set</p>
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      Set a target to track monthly burn and unlock tailored AI coaching.
+                    </p>
+                  </div>
+                  <Link
+                    to="/profile#budget"
+                    className={buttonClass('primary', 'sm', 'flex-shrink-0')}
+                  >
+                    Set goal
+                  </Link>
+                </div>
+              )}
+            </Card>
+
+            {/* Top Spending Categories */}
+            <Card className="p-6">
+              <CardHeader
+                title="Top Spending Categories"
+                subtitle={`Where expenses went (${periodDescription.toLowerCase()})`}
+                action={
+                  <Link
+                    to="/insights"
+                    className="text-xs font-medium text-indigo-400 hover:text-indigo-300"
+                  >
+                    See insights →
+                  </Link>
+                }
+              />
+
+              {initialLoading ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-8" />
+                  <Skeleton className="h-8" />
+                  <Skeleton className="h-8" />
+                </div>
+              ) : topCategories.length === 0 ? (
+                <p className="text-xs text-gray-400 py-4 text-center">
+                  No expenses recorded for {periodDescription.toLowerCase()}.
+                </p>
+              ) : (
+                <div className="space-y-3.5">
+                  {topCategories.map((item) => {
+                    const meta = getCategoryMeta(item.category);
+                    return (
+                      <div key={item.category} className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="flex items-center gap-2 font-medium text-gray-200">
+                            <span>{meta.icon}</span>
+                            <span>{meta.label}</span>
+                          </span>
+                          <span className="tabular-nums text-gray-300">
+                            <strong className="font-semibold text-white">
+                              {formatCurrency(item.amount)}
+                            </strong>{' '}
+                            <span className="text-gray-500">
+                              ({item.percentage.toFixed(0)}%)
+                            </span>
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-gray-800 overflow-hidden">
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${Math.min(Math.max(item.percentage, 3), 100)}%`,
+                              backgroundColor: meta.color,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </Card>
+          </div>
         </div>
 
-        {/* Quick Actions */}
-        
+        {/* Full-width AI Budget Coach */}
+        <PersonalizedAdvice monthlyBudgetGoal={user?.budget_goal} />
       </div>
     </div>
   );

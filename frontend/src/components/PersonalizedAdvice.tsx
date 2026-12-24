@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { aiService } from '../services/api';
+import { formatCurrency } from '../utils/format';
+import { Alert, Card, buttonClass } from './ui';
 
 interface PersonalizedAdviceProps {
   monthlyBudgetGoal?: number;
@@ -16,140 +19,176 @@ interface AdviceResponse {
   generated_at: string;
 }
 
+const DEFAULT_BUDGET_GOAL = 2000;
+
 const PersonalizedAdvice: React.FC<PersonalizedAdviceProps> = ({ monthlyBudgetGoal }) => {
   const [advice, setAdvice] = useState<AdviceResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const budgetGoal = monthlyBudgetGoal || 2000;
+
+  const hasCustomGoal = Boolean(monthlyBudgetGoal && monthlyBudgetGoal > 0);
+  const effectiveGoal = hasCustomGoal ? (monthlyBudgetGoal as number) : DEFAULT_BUDGET_GOAL;
 
   const fetchAdvice = async () => {
     setLoading(true);
     setError(null);
-    
     try {
-      const response = await aiService.getPersonalizedAdvice(budgetGoal);
+      const response = await aiService.getPersonalizedAdvice(effectiveGoal);
       setAdvice(response);
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to fetch personalized advice');
+      setError(
+        err.response?.data?.error ||
+          'Unable to generate AI budget advice right now. Check your API configuration and try again.'
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  const handleGetSuggestion = () => {
-    fetchAdvice();
-  };
-
-  // Show loading state when fetching advice
-  if (loading) {
-    return (
-      <div className="bg-gray-800 rounded-lg shadow-md p-6">
-        <div className="flex items-center justify-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-          <span className="ml-2 text-white">Generating personalized advice...</span>
+  return (
+    <Card className="p-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 flex items-center justify-center flex-shrink-0 text-lg">
+            ✨
+          </div>
+          <div>
+            <h2 className="text-base font-semibold text-white">AI Budget Coach</h2>
+            <p className="text-xs text-gray-400 mt-0.5">
+              {hasCustomGoal ? (
+                <>
+                  Tailored to your recent transactions · Monthly goal{' '}
+                  <span className="text-gray-200 font-medium">
+                    {formatCurrency(effectiveGoal)}
+                  </span>
+                </>
+              ) : (
+                <>
+                  Using default {formatCurrency(DEFAULT_BUDGET_GOAL)} goal ·{' '}
+                  <Link
+                    to="/profile#budget"
+                    className="text-indigo-400 hover:text-indigo-300 font-medium"
+                  >
+                    Set your goal
+                  </Link>
+                </>
+              )}
+            </p>
+          </div>
         </div>
-      </div>
-    );
-  }
 
-  // Show error state with retry option
-  if (error) {
-    return (
-      <div className="bg-white rounded-lg shadow-md p-6">
-        <div className="text-red-600 mb-4">
-          <h3 className="font-semibold">Error</h3>
-          <p>{error}</p>
-        </div>
         <button
-          onClick={handleGetSuggestion}
-          className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
+          type="button"
+          onClick={fetchAdvice}
+          disabled={loading}
+          className={buttonClass(advice ? 'secondary' : 'primary', 'sm', 'self-start sm:self-auto')}
         >
-          Try Again
+          {loading ? (
+            <>
+              <span className="w-3.5 h-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" />
+              Analyzing...
+            </>
+          ) : advice ? (
+            <>
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                />
+              </svg>
+              Refresh advice
+            </>
+          ) : (
+            'Generate advice'
+          )}
         </button>
       </div>
-    );
-  }
 
-  // Show initial state with "Get Suggestion" button
-  if (!advice) {
-    return (
-      <div className="bg-gray-800 rounded-lg shadow-md p-6">
-        <div className="mb-2 sm:flex justify-between">
-          <h2 className="text-xl font-semibold text-white mb-4">
-            💡 Your Personalized Budget Advice
-          </h2>
-          
-          <div className="mb-4">
-           
+      {/* Body */}
+      <div className="mt-5">
+        {error && (
+          <Alert
+            variant="error"
+            message={error}
+            onDismiss={() => setError(null)}
+            action={
               <button
-                onClick={handleGetSuggestion}
-                className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 text-sm"
+                type="button"
+                onClick={fetchAdvice}
+                className="text-xs font-semibold text-rose-200 hover:text-white underline"
               >
-                Get Suggestion
+                Retry
               </button>
-            
-          </div>
-        </div>
-        
-        <div className="text-center py-4">
-          <div className="text-gray-400 mb-4">
-            <svg className="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
-            </svg>
-          </div>
-          <h3 className="text-lg font-medium text-gray-600 mb-2">Ready for AI-Powered Advice?</h3>
-          <p className="text-gray-500 text-sm">
-            Click "Get Suggestion" to receive personalized financial advice based on your spending patterns and budget goals.
-          </p>
-        </div>
-      </div>
-    );
-  }
+            }
+          />
+        )}
 
-  return (
-    <div className="bg-gray-800 text-white rounded-lg shadow-md p-6">
-      <div className="mb-2 sm:flex justify-between">
-        <h2 className="text-xl font-semibold text-white mb-4">
-          💡 Your Personalized Budget Advice
-        </h2>
-        
-        <div>
-          
-       
-            <button
-              onClick={handleGetSuggestion}
-              className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 text-sm"
-            >
-              Get New Advice
-            </button>
-      
-        </div>
-      </div>
+        {loading && !advice && (
+          <div className="space-y-2.5 pt-1">
+            <div className="h-12 bg-gray-800/70 rounded-xl animate-pulse" />
+            <div className="h-12 bg-gray-800/70 rounded-xl animate-pulse" />
+            <div className="h-12 bg-gray-800/70 rounded-xl animate-pulse" />
+          </div>
+        )}
 
-      {advice && (
-        <>
-          <div className="mb-6">
-            <h3 className="text-lg font-medium bg-gray-800 text-white mb-3">Your Financial Insights:</h3>
-            <div className="space-y-3 bg-gray-800">
+        {!loading && !error && !advice && (
+          <div className="rounded-xl bg-gray-950/60 border border-gray-800/80 px-4 py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <p className="text-xs sm:text-sm text-gray-400">
+              Get actionable, Gemini-powered tips on where to trim spending and stay within your
+              monthly target.
+            </p>
+          </div>
+        )}
+
+        {advice && (
+          <div className={loading ? 'opacity-60 transition-opacity' : ''}>
+            {advice.data_summary && (
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-gray-400 mb-3 pb-3 border-b border-gray-800">
+                <span>
+                  Analyzed:{' '}
+                  <strong className="text-gray-200 font-medium">
+                    {advice.data_summary.transactions_analyzed} transactions
+                  </strong>
+                </span>
+                <span>
+                  Categories:{' '}
+                  <strong className="text-gray-200 font-medium">
+                    {advice.data_summary.total_categories}
+                  </strong>
+                </span>
+                <span>
+                  Monthly income:{' '}
+                  <strong className="text-emerald-400 font-medium">
+                    {formatCurrency(advice.data_summary.monthly_income)}
+                  </strong>
+                </span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {advice.advice.map((tip, index) => (
-                <div key={index} className="flex items-start space-x-3 p-3 bg-gray-800 border border-gray-500 rounded-lg">
-                  <div className="flex-shrink-0">
-                    <span className="inline-flex items-center justify-center h-6 w-6 rounded-full bg-blue-600 text-white text-sm font-medium">
-                      {index + 1}
-                    </span>
-                  </div>
-                  <p className="text-white bg-gray-800 text-sm leading-relaxed">{tip}</p>
+                <div
+                  key={index}
+                  className="flex items-start gap-3 p-3.5 rounded-xl bg-gray-950/70 border border-gray-800"
+                >
+                  <span className="w-6 h-6 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-semibold flex items-center justify-center flex-shrink-0 mt-0.5">
+                    {index + 1}
+                  </span>
+                  <p className="text-xs sm:text-sm text-gray-200 leading-relaxed">{tip}</p>
                 </div>
               ))}
             </div>
-          </div>
 
-          <div className="mt-4 text-xs text-gray-500">
-            Generated at: {new Date(advice.generated_at).toLocaleString()}
+            <p className="mt-3 text-[11px] text-gray-500">
+              Updated {new Date(advice.generated_at).toLocaleString()}
+            </p>
           </div>
-        </>
-      )}
-    </div>
+        )}
+      </div>
+    </Card>
   );
 };
 

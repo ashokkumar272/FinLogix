@@ -1,3 +1,15 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: dark;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #030712;
+  }
+
+  body {
+    @apply bg-gray-950 text-gray-100 antialiased selection:bg-indigo-500/30 selection:text-indigo-200;
+  }
+}

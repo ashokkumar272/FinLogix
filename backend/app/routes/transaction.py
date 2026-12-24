@@ -2,7 +2,7 @@ from flask import Blueprint, request, jsonify, send_file
 from app import db, socketio
 from app.models.transaction import Transaction, TransactionType, TransactionCategory
 from app.utils.auth_utils import token_required, get_current_user
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from sqlalchemy import desc
 import os
@@ -47,6 +47,22 @@ def delete_audio_memo(filename):
         if os.path.exists(file_path):
             os.remove(file_path)
 
+def parse_transaction_date(raw_date):
+    """Parse an optional ISO-8601 date/datetime string into naive UTC datetime."""
+    if not raw_date or not str(raw_date).strip():
+        return None, None
+    value = str(raw_date).strip()
+    try:
+        if value.endswith('Z') or value.endswith('z'):
+            value = value[:-1] + '+00:00'
+        parsed = datetime.fromisoformat(value)
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+        return parsed, None
+    except ValueError:
+        return None, 'Invalid date format. Expected ISO-8601 date or datetime'
+
+
 def validate_transaction_data(data, is_update=False):
     """Centralized validation for transaction data"""
     errors = []
@@ -87,9 +103,16 @@ def validate_transaction_data(data, is_update=False):
                     errors.append(f'Category {category.value} is not valid for {transaction_type.value} transactions')
         except ValueError:
             errors.append('Invalid category')
+
+    parsed_date = None
+    if 'date' in data and str(data.get('date', '')).strip():
+        parsed_date, date_err = parse_transaction_date(data.get('date'))
+        if date_err:
+            errors.append(date_err)
     
     return errors, {'amount': amount if 'amount' in data else None, 
-                   'type': transaction_type, 'category': category}
+                   'type': transaction_type, 'category': category,
+                   'created_at': parsed_date}
 
 def emit_transaction_event(event_type, data, user_id):
     """Centralized socket emission"""
@@ -148,7 +171,7 @@ def create_transaction():
             if not audio_filename:
                 return jsonify({'error': 'Invalid audio file format'}), 400
         
-        transaction = Transaction(
+        transaction_kwargs = dict(
             user_id=user.id,
             amount=validated_data['amount'],
             category=validated_data['category'],
@@ -156,6 +179,10 @@ def create_transaction():
             note=data.get('note', '').strip(),
             audio_memo_filename=audio_filename
         )
+        if validated_data.get('created_at') is not None:
+            transaction_kwargs['created_at'] = validated_data['created_at']
+
+        transaction = Transaction(**transaction_kwargs)
         
         db.session.add(transaction)
         db.session.commit()

@@ -1,144 +1,238 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Transaction } from '../types/transaction';
 import { transactionService } from '../services/transactionService';
+import {
+  formatSignedAmount,
+  formatTime,
+  getCategoryMeta,
+  parseServerDate,
+} from '../utils/format';
 
 interface TransactionItemProps {
   transaction: Transaction;
   onEdit: (transaction: Transaction) => void;
-  onDelete: (id: string) => void;
+  onDelete?: (id: string) => void;
+  compact?: boolean;
 }
 
-const TransactionItem: React.FC<TransactionItemProps> = ({ 
-  transaction, 
-  onEdit, 
-  onDelete 
+const TransactionItem: React.FC<TransactionItemProps> = ({
+  transaction,
+  onEdit,
+  onDelete,
+  compact = false,
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const playAudio = async () => {
+  useEffect(() => {
+    return () => {
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+    };
+  }, [audioUrl]);
+
+  const meta = getCategoryMeta(transaction.category);
+  const createdDate = parseServerDate(transaction.createdAt || transaction.date);
+  const timeLabel = formatTime(createdDate);
+
+  const toggleAudio = async (e: React.MouseEvent) => {
+    e.stopPropagation();
     try {
+      if (isPlaying && audioRef.current) {
+        audioRef.current.pause();
+        setIsPlaying(false);
+        return;
+      }
       if (!audioUrl) {
         const url = await transactionService.getAudioMemo(transaction.id);
         setAudioUrl(url);
-        
-        // Wait for audio to load
         setTimeout(() => {
           if (audioRef.current) {
             audioRef.current.play();
             setIsPlaying(true);
           }
-        }, 100);
-      } else {
-        if (audioRef.current) {
-          audioRef.current.play();
-          setIsPlaying(true);
-        }
+        }, 60);
+      } else if (audioRef.current) {
+        audioRef.current.play();
+        setIsPlaying(true);
       }
-    } catch (error) {
-      console.error('Error playing audio:', error);
+    } catch (err) {
+      console.error('Error playing audio:', err);
     }
   };
 
-  const pauseAudio = () => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      setIsPlaying(false);
+  const handleEditClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onEdit(transaction);
+  };
+
+  const handleDeleteClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!onDelete) return;
+    if (!confirmingDelete) {
+      setConfirmingDelete(true);
+      return;
     }
+    setConfirmingDelete(false);
+    onDelete(transaction.id);
   };
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-  };
-
-  const formatAmount = (amount: number, type: string) => {
-    const formatted = Math.abs(amount).toFixed(2);
-    return type === 'income' ? `+$${formatted}` : `-$${formatted}`;
+  const cancelDelete = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setConfirmingDelete(false);
   };
 
   return (
-    <div className="bg-gray-700 rounded-lg shadow-sm border border-gray-700 p-4 hover:shadow-md transition-shadow">
-      <div className="flex items-start justify-between">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center space-x-3 mb-2">
-            <div className={`w-3 h-3 rounded-full ${
-              transaction.type === 'income' ? 'bg-green-400' : 'bg-red-400'
-            }`}></div>
-            <span className={`text-lg font-semibold ${
-              transaction.type === 'income' ? 'text-green-400' : 'text-red-400'
-            }`}>
-              {formatAmount(transaction.amount, transaction.type)}
-            </span>
-          </div>
-          
-          <div className="mb-2">
-            <span className="inline-block bg-gray-700 text-gray-200 text-xs px-2 py-1 rounded-full">
-              {transaction.category}
-            </span>
-          </div>
-          
-          {transaction.notes && (
-            <p className="text-sm text-gray-300 truncate">
-              <span className="text-gray-400">Note:</span> {transaction.notes}
-            </p>
-          )}
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => onEdit(transaction)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onEdit(transaction);
+        }
+      }}
+      className={`group flex items-center justify-between gap-3 ${
+        compact ? 'px-3 py-2.5' : 'px-4 py-3.5'
+      } rounded-xl bg-gray-900/60 hover:bg-gray-800/80 border border-gray-800/80 hover:border-gray-700 transition-all cursor-pointer`}
+    >
+      {/* Left: Category icon + label + note */}
+      <div className="flex items-center gap-3.5 min-w-0 flex-1">
+        <div
+          className="w-10 h-10 rounded-xl flex items-center justify-center text-lg flex-shrink-0 border border-gray-800"
+          style={{ backgroundColor: `${meta.color}18` }}
+          aria-hidden="true"
+        >
+          {meta.icon}
         </div>
-        
-        <div className="flex flex-col items-end space-y-2 ml-4">
-          <span className="text-sm text-gray-300">{formatDate(transaction.date)}</span>
-          
-          <div className="flex items-center space-x-2">
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <p className="text-sm font-medium text-gray-100 truncate">{meta.label}</p>
             {transaction.audio_memo_filename && (
-              <button
-                onClick={isPlaying ? pauseAudio : playAudio}
-                className="p-2 text-green-400 hover:bg-green-900 border border-green-500 hover:border-green-400 rounded-full transition-colors"
-                title={isPlaying ? 'Pause audio memo' : 'Play audio memo'}
+              <span
+                className="inline-flex items-center gap-1 text-[11px] text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 px-1.5 py-0.5 rounded-md"
+                title="Voice memo attached"
               >
-              {isPlaying ? (
-                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
-                </svg>
-              ) : (
-                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M8 5v14l11-7z"/>
-                </svg>
-              )}
-            </button>
-          )}
-          <button
-            onClick={() => onEdit(transaction)}
-            className="p-2 text-blue-400 hover:bg-blue-900 border border-blue-500 hover:border-blue-400 rounded-full transition-colors"
-            title="Edit transaction"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-            </svg>
-          </button>
-          <button
-            onClick={() => onDelete(transaction.id)}
-            className="p-2 text-red-400 hover:bg-red-900 border border-red-500 hover:border-red-400 rounded-full transition-colors"
-            title="Delete transaction"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-            </svg>
-          </button>
+                🎙️
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 text-xs text-gray-400 mt-0.5">
+            {transaction.notes ? (
+              <>
+                <span className="truncate max-w-[220px] sm:max-w-xs text-gray-400">
+                  {transaction.notes}
+                </span>
+                <span className="text-gray-600">•</span>
+              </>
+            ) : null}
+            <span className="flex-shrink-0 text-gray-500">{timeLabel}</span>
+          </div>
         </div>
       </div>
-    </div>
-      
+
+      {/* Right: Amount + subtle actions */}
+      <div className="flex items-center gap-3 flex-shrink-0">
+        <span
+          className={`text-sm sm:text-base font-semibold tabular-nums ${
+            transaction.type === 'income' ? 'text-emerald-400' : 'text-rose-400'
+          }`}
+        >
+          {formatSignedAmount(transaction.amount, transaction.type)}
+        </span>
+
+        {!compact && (
+          <div className="flex items-center gap-1">
+            {transaction.audio_memo_filename && (
+              <button
+                type="button"
+                onClick={toggleAudio}
+                title={isPlaying ? 'Pause voice memo' : 'Play voice memo'}
+                className={`p-1.5 rounded-lg transition-colors ${
+                  isPlaying
+                    ? 'text-emerald-400 bg-emerald-500/15'
+                    : 'text-gray-500 hover:text-emerald-400 hover:bg-emerald-500/10'
+                }`}
+              >
+                {isPlaying ? (
+                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                  </svg>
+                ) : (
+                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                )}
+              </button>
+            )}
+
+            {confirmingDelete ? (
+              <div className="flex items-center gap-1 bg-rose-950/80 border border-rose-500/40 rounded-lg px-1.5 py-0.5">
+                <button
+                  type="button"
+                  onClick={handleDeleteClick}
+                  className="text-xs font-medium text-rose-300 hover:text-white px-1.5 py-0.5"
+                >
+                  Delete
+                </button>
+                <button
+                  type="button"
+                  onClick={cancelDelete}
+                  className="text-xs text-gray-400 hover:text-gray-200 px-1 py-0.5"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleEditClick}
+                  title="Edit transaction"
+                  className="p-1.5 rounded-lg text-gray-500 hover:text-indigo-400 hover:bg-indigo-500/10 transition-colors"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={1.8}
+                      d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                    />
+                  </svg>
+                </button>
+                {onDelete && (
+                  <button
+                    type="button"
+                    onClick={handleDeleteClick}
+                    title="Delete transaction"
+                    className="p-1.5 rounded-lg text-gray-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={1.8}
+                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                      />
+                    </svg>
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
       {audioUrl && (
         <audio
           ref={audioRef}
           src={audioUrl}
           onEnded={() => setIsPlaying(false)}
           onPause={() => setIsPlaying(false)}
-          style={{ display: 'none' }}
+          className="hidden"
         />
       )}
     </div>
