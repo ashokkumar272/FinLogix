@@ -246,6 +246,10 @@ def update_transaction(transaction_id):
             audio_file = request.files.get('audio_memo')
         
         errors, validated_data = validate_transaction_data(data, is_update=True)
+        original_category = transaction.category
+        new_type = validated_data['type'] or transaction.type
+        if (validated_data['category'] or original_category) not in Transaction.get_categories_by_type(new_type):
+            errors.append('Category does not match transaction type')
         
         if errors:
             return jsonify({'error': 'Validation failed', 'details': errors}), 400
@@ -273,6 +277,13 @@ def update_transaction(transaction_id):
         transaction.updated_at = datetime.utcnow()
         db.session.commit()
         
+        if original_category != transaction.category and data.get('review_week'):
+            from app.routes.weekly import record, review_week, WEEK
+            week = review_week()
+            if (data['review_week'] == week.isoformat() and transaction.type == TransactionType.EXPENSE
+                    and week - WEEK <= transaction.created_at.date() < week + WEEK):
+                record(user.id, week, 'transaction_recategorized')
+
         emit_transaction_event('transaction_updated', {
             'transaction': transaction.to_dict(),
             'user_id': user.id

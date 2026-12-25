@@ -10,9 +10,9 @@ def token_required(f):
     def decorated(*args, **kwargs):
         try:
             verify_jwt_in_request()
-            return f(*args, **kwargs)
         except Exception as e:
             return jsonify({'error': 'Token is invalid or expired'}), 401
+        return f(*args, **kwargs)
     return decorated
 
 def admin_required(f):

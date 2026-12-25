@@ -31,6 +31,8 @@ def create_app(config_name=None):
     from app.routes.auth import auth_bp
     from app.routes.transaction import transaction_bp
     from app.routes.dashboard import dashboard_bp
+    from app.routes.weekly import weekly
+    app.register_blueprint(weekly, url_prefix='/dashboard/weekly')
     from app.routes.ai import ai_bp
     from app.routes.admin import admin_bp
     

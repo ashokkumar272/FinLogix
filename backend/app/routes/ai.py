@@ -10,7 +10,6 @@ import calendar
 import requests
 import json
 import os
-import time
 
 ai_bp = Blueprint('ai', __name__)
 
@@ -672,7 +671,10 @@ def generate_gemini_advice(data, return_meta=False):
             'x-goog-api-key': api_key,
         }
 
-        models_to_try = [primary_model] + [m for m in fallback_models if m != primary_model]
+        # A legacy generateContent URL already selects a specific model.
+        models_to_try = [primary_model]
+        if ':generateContent' not in api_url:
+            models_to_try = list(dict.fromkeys([primary_model, *fallback_models, 'gemini-3.5-flash-lite']))
 
         for candidate_model in models_to_try:
             if ':generateContent' in api_url:
@@ -685,43 +687,23 @@ def generate_gemini_advice(data, return_meta=False):
                     'input': prompt,
                 }
 
-            response = None
-            for attempt in range(2):
-                try:
-                    response = requests.post(
-                        api_url,
-                        headers=headers,
-                        json=payload,
-                        timeout=60
-                    )
-                    if response.status_code != 503 or attempt == 1:
+            # Switch models immediately on overload instead of retrying the busy model.
+            try:
+                response = requests.post(api_url, headers=headers, json=payload, timeout=(5, 25))
+                if response.status_code != 200:
+                    current_app.logger.warning("Gemini %s returned HTTP %s", candidate_model, response.status_code)
+                    if response.status_code in (401, 403):
                         break
-                except requests.RequestException as req_err:
-                    current_app.logger.warning(
-                        "Gemini API request failed for model %s: %s",
-                        candidate_model,
-                        req_err
-                    )
-                    if attempt == 1:
-                        break
-                time.sleep(1.0)
-
-            if response is not None and response.status_code == 200:
-                result = response.json()
-                generated_text = extract_gemini_text(result)
+                    continue
+                generated_text = extract_gemini_text(response.json())
                 if generated_text:
                     current_app.logger.info(
                         "Gemini advice generated successfully via model %s",
                         candidate_model
                     )
                     return _finish(parse_advice_text(generated_text), 'gemini', candidate_model)
-            elif response is not None:
-                current_app.logger.warning(
-                    "Gemini model %s returned status %s: %s",
-                    candidate_model,
-                    response.status_code,
-                    response.text[:300]
-                )
+            except (requests.RequestException, ValueError):
+                current_app.logger.warning("Gemini request failed for %s", candidate_model)
         
         # Fallback advice if all configured Gemini models fail
         return _finish(generate_fallback_advice(data), 'fallback', None)

@@ -73,6 +73,10 @@ const toBackendFormData = (transaction: CreateTransactionPayload, audioBlob?: Bl
 };
 
 export const transactionService = {
+  async changeCategory(id: number, category: string, week: string) {
+    await api.put(`/transactions/${id}`, { category, review_week: week });
+  },
+
   async getTransactions(): Promise<{ transactions: Transaction[] }> {
     const response = await api.get('/transactions');
     return {
