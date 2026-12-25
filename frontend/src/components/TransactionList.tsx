@@ -55,12 +55,12 @@ const TransactionList: React.FC<TransactionListProps> = ({
       {groups.map((group) => (
         <section key={group.dateKey}>
           <div className="flex items-center justify-between px-1 mb-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
               {group.label}
             </h3>
             <span
               className={`text-xs font-medium tabular-nums ${
-                group.net >= 0 ? 'text-emerald-400/90' : 'text-rose-400/90'
+                group.net >= 0 ? 'text-emerald-700/90' : 'text-rose-700/90'
               }`}
             >
               {formatNet(group.net)}

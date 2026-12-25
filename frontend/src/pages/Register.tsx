@@ -82,7 +82,7 @@ const Register: React.FC = () => {
           Already have an account?{' '}
           <Link
             to="/login"
-            className="font-semibold text-indigo-400 hover:text-indigo-300"
+            className="font-semibold text-indigo-700 hover:text-indigo-700"
           >
             Sign in
           </Link>
@@ -145,17 +145,17 @@ const Register: React.FC = () => {
                   key={rule.label}
                   className={`flex items-center gap-1.5 text-xs ${
                     passed
-                      ? 'text-emerald-400'
+                      ? 'text-emerald-700'
                       : formData.password.length > 0
-                      ? 'text-gray-400'
-                      : 'text-gray-500'
+                      ? 'text-slate-600'
+                      : 'text-slate-500'
                   }`}
                 >
                   <span
                     className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[10px] border ${
                       passed
-                        ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
-                        : 'border-gray-700 text-gray-600'
+                        ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-700'
+                        : 'border-slate-300 text-slate-500'
                     }`}
                   >
                     {passed ? '✓' : '•'}
@@ -189,9 +189,9 @@ const Register: React.FC = () => {
             checked={agreed}
             onChange={(e) => setAgreed(e.target.checked)}
             disabled={isSubmitting}
-            className="mt-0.5 h-4 w-4 rounded border-gray-700 bg-gray-900 text-indigo-600 focus:ring-indigo-500/60"
+            className="mt-0.5 h-4 w-4 rounded border-slate-300 bg-white text-indigo-600 focus:ring-indigo-500/60"
           />
-          <span className="text-xs text-gray-400 leading-relaxed">
+          <span className="text-xs text-slate-600 leading-relaxed">
             I understand that FinLogix stores my financial records and preferences for
             personal budgeting and insights.
           </span>

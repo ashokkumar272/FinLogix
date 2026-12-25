@@ -30,7 +30,7 @@ const label = (key: string) => getCategoryMeta(key).label;
 const date = (iso: string, year = false) => new Date(iso.slice(0, 10) + 'T00:00:00Z')
   .toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: year ? 'numeric' : undefined, timeZone: 'UTC' });
 const range = (p: Period) => date(p.start, p.start.slice(0, 4) !== p.end.slice(0, 4)) + ' – ' + date(p.end, true);
-const selectStyle = 'max-w-full rounded-xl bg-gray-950 border border-gray-700 px-3 py-2 text-sm text-white';
+const selectStyle = 'max-w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-sm text-slate-950';
 const options = EXPENSE_CATEGORIES.map(c => <option key={c} value={c}>{label(c)}</option>);
 const track = (name: string, week: string) => {
   // Telemetry must never redirect the user or delay the interaction.
@@ -146,15 +146,15 @@ export default function WeeklyReview({ refreshDashboard }: { refreshDashboard: (
 
   return <Card className="p-4 sm:p-6 text-sm space-y-5" id="weekly-review">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-lg font-semibold text-white">Weekly spending review</h2>
-      <span className="text-gray-400 text-xs">Completed weeks · UTC · Independent of filters</span>
+      <h2 className="text-lg font-semibold text-slate-950">Weekly spending review</h2>
+      <span className="text-slate-600 text-xs">Completed weeks · UTC · Independent of filters</span>
     </div>
     <div className="grid gap-5 lg:grid-cols-2 lg:items-center">
       <div className="grid gap-4 sm:grid-cols-2">
         {[current, previous].map((p, i) => <div key={p.start}>
-          <p className="text-gray-400">{i ? 'Week before' : 'Last week'} · {range(p)}</p>
+          <p className="text-slate-600">{i ? 'Week before' : 'Last week'} · {range(p)}</p>
           <p className="text-2xl font-semibold tabular-nums mt-1">{money(p.total)}</p>
-          <div className="h-1.5 mt-3 rounded-full bg-gray-800">
+          <div className="h-1.5 mt-3 rounded-full bg-slate-100">
             <div className={'h-full rounded-full ' + (i ? 'bg-slate-500' : 'bg-indigo-400')}
               style={{ width: (100 * p.total / (Math.max(current.total, previous.total) || 1)) + '%' }} />
           </div>
@@ -169,16 +169,16 @@ export default function WeeklyReview({ refreshDashboard }: { refreshDashboard: (
         </p>
         {leader ? <p>{label(leader)} had the largest {delta > 0 ? 'increase' : 'decrease'} ({formatNet(changes[leader])}).</p>
           : keys.length > 0 && <p>{keys.some(k => changes[k]) ? 'Category increases and decreases offset each other.' : 'Category totals also stayed level.'}</p>}
-        {!review.eligible && <p className="text-amber-200">
+        {!review.eligible && <p className="text-amber-700">
           {keys.length > 0 && (current.transactions.length ? 'No expenses recorded the week before. ' : 'No expenses recorded last week. ')}
           Missing entries can look like zero spending. <Link className="underline" to="/transactions">Check history</Link>
         </p>}
-        <p className="text-xs text-gray-400">Only recorded expenses are included. Coverage may be incomplete.</p>
+        <p className="text-xs text-slate-600">Only recorded expenses are included. Coverage may be incomplete.</p>
       </div>
     </div>
     {previousFocus && <p>Previous focus · {label(previousFocus)} · {formatNet(changes[previousFocus] || 0)} change in recorded expenses</p>}
     {closed ? <div className="flex flex-wrap items-center gap-3">
-      <span role="status" className="text-emerald-300">Review complete · {focus ? 'Focus for next week — ' + label(focus) : 'No focus selected'}</span>
+      <span role="status" className="text-emerald-700">Review complete · {focus ? 'Focus for next week — ' + label(focus) : 'No focus selected'}</span>
       <button id="review-reopen" className={buttonClass('secondary')} onClick={() => {
         nextFocus.current = 'weekly-focus';
         setClosed(false);
@@ -192,7 +192,7 @@ export default function WeeklyReview({ refreshDashboard }: { refreshDashboard: (
       </div>}
       {all && !category && <div className="space-y-1">
         {keys.map(k => <button key={k} id={'review-row-' + k} onClick={() => inspect(k, 'review-row-' + k)}
-          className="w-full flex flex-wrap justify-between gap-2 p-3 rounded-xl bg-gray-800 hover:bg-gray-700">
+          className="w-full flex flex-wrap justify-between gap-2 p-3 rounded-xl bg-slate-100 hover:bg-slate-200">
           <span>{label(k)}</span>
           <span className="tabular-nums">{money(previous.categories[k] || 0)} → {money(current.categories[k] || 0)} · {formatNet(changes[k])} ›</span>
         </button>)}
@@ -214,10 +214,10 @@ export default function WeeklyReview({ refreshDashboard }: { refreshDashboard: (
           </select>
         </div>
         {!rows.length && <p>No entries here. Select the other week to compare.</p>}
-        {rows.map(t => <div key={t.id} className="border-t border-gray-800 pt-3 grid grid-cols-[1fr_auto] gap-2 sm:flex sm:flex-wrap sm:gap-3 items-center">
+        {rows.map(t => <div key={t.id} className="border-t border-slate-200 pt-3 grid grid-cols-[1fr_auto] gap-2 sm:flex sm:flex-wrap sm:gap-3 items-center">
           <div className="contents sm:block sm:flex-1 sm:min-w-[8rem]">
             <span className="min-w-0 break-words">{t.note || 'No description'}</span>
-            <p className="row-start-2 text-gray-400 text-xs sm:text-sm">{date(t.created_at, true)} · {label(t.category)}</p>
+            <p className="row-start-2 text-slate-600 text-xs sm:text-sm">{date(t.created_at, true)} · {label(t.category)}</p>
           </div>
           <strong className="text-right">{money(t.amount)}</strong>
           {edit?.id === t.id ? <div className="col-span-2 flex flex-wrap gap-2">
@@ -235,8 +235,8 @@ export default function WeeklyReview({ refreshDashboard }: { refreshDashboard: (
             }}>Edit category</button>}
         </div>)}
       </div>}
-      {error && <p role="alert" className="text-rose-300">{error}</p>}
-      <div className="flex flex-wrap gap-3 items-center pt-4 border-t border-gray-800">
+      {error && <p role="alert" className="text-rose-700">{error}</p>}
+      <div className="flex flex-wrap gap-3 items-center pt-4 border-t border-slate-200">
         <label htmlFor="weekly-focus">Focus for next week</label>
         <select id="weekly-focus" className={selectStyle} value={focus} onChange={e => setFocus(e.target.value)}>
           <option value="">No focus</option>{options}

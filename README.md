@@ -4,7 +4,24 @@ Personal finance dashboard for recording transactions, visualizing spending, and
 
 [Open FinLogix](https://fin-logix.vercel.app/)
 
-![finlogix project preview](https://raw.githubusercontent.com/ashokkumar272/ashok-kumar-portfolio/main/assets/finlogix.png)
+## Screenshots
+
+The dashboard shows monthly cash flow, compares spending across two completed weeks, and lists recent transactions. All screenshots use demo data.
+
+![FinLogix dashboard with monthly cash flow and a weekly spending comparison](docs/screenshots/dashboard.jpg)
+
+| Transaction history | Financial insights |
+| --- | --- |
+| [![Search and filter transactions by category and date](docs/screenshots/transactions.jpg)](docs/screenshots/transactions.jpg) | [![Spending by category and month-over-month changes](docs/screenshots/insights.jpg)](docs/screenshots/insights.jpg) |
+| **Add a transaction** | **Sign in** |
+| [![Record an expense or income and choose a category](docs/screenshots/add-transaction.jpg)](docs/screenshots/add-transaction.jpg) | [![FinLogix email and password sign-in screen](docs/screenshots/sign-in.jpg)](docs/screenshots/sign-in.jpg) |
+
+<details>
+<summary>View the mobile dashboard</summary>
+
+<img src="docs/screenshots/mobile-dashboard.jpg" width="320" alt="Mobile cash flow summary, weekly spending review, and bottom navigation">
+
+</details>
 
 ## Try the dashboard
 

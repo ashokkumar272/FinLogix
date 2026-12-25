@@ -182,11 +182,11 @@ const Dashboard: React.FC = () => {
       {/* Header with compact PeriodSelector */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950">
             {getGreeting()}, {firstName}
           </h1>
-          <p className="text-sm text-gray-400 mt-1">
-            Overview for <span className="text-gray-200 font-medium">{periodDescription}</span>
+          <p className="text-sm text-slate-600 mt-1">
+            Overview for <span className="text-slate-800 font-medium">{periodDescription}</span>
           </p>
         </div>
 
@@ -207,10 +207,10 @@ const Dashboard: React.FC = () => {
             disabled={isRefreshing}
             title="Refresh dashboard"
             aria-label="Refresh dashboard"
-            className="p-2 rounded-xl bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-400 hover:text-white transition-colors disabled:opacity-50"
+            className="p-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 hover:text-slate-950 transition-colors disabled:opacity-50"
           >
             <svg
-              className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-indigo-400' : ''}`}
+              className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-indigo-700' : ''}`}
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -241,7 +241,26 @@ const Dashboard: React.FC = () => {
         }`}
       >
         {/* KPI Row */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="dashboard-stats grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
+          <StatCard
+            label="Net Cash Flow"
+            value={formatNet(totals.net)}
+            hint={`${totals.count} total ${
+              totals.count === 1 ? 'transaction' : 'transactions'
+            } · ${periodDescription}`}
+            tone="brand"
+            loading={initialLoading}
+            icon={
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"
+                />
+              </svg>
+            }
+          />
           <StatCard
             label="Income"
             value={formatCurrency(totals.income)}
@@ -282,25 +301,7 @@ const Dashboard: React.FC = () => {
             }
           />
 
-          <StatCard
-            label="Net Cash Flow"
-            value={formatNet(totals.net)}
-            hint={`${totals.count} total ${
-              totals.count === 1 ? 'transaction' : 'transactions'
-            } · ${periodDescription}`}
-            tone={totals.net >= 0 ? 'income' : 'expense'}
-            loading={initialLoading}
-            icon={
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"
-                />
-              </svg>
-            }
-          />
+
         </div>
 
         {process.env.REACT_APP_DASHBOARD_DESIGN !== 'original' &&
@@ -326,7 +327,7 @@ const Dashboard: React.FC = () => {
                   </Link>
                   <Link
                     to="/transactions"
-                    className="text-xs font-medium text-indigo-400 hover:text-indigo-300 px-2 py-1"
+                    className="text-xs font-medium text-indigo-700 hover:text-indigo-700 px-2 py-1"
                   >
                     View all →
                   </Link>
@@ -420,7 +421,7 @@ const Dashboard: React.FC = () => {
                 action={
                   <Link
                     to="/profile#budget"
-                    className="text-xs font-medium text-indigo-400 hover:text-indigo-300"
+                    className="text-xs font-medium text-indigo-700 hover:text-indigo-700"
                   >
                     {budgetGoal ? 'Edit goal' : 'Set goal →'}
                   </Link>
@@ -437,27 +438,27 @@ const Dashboard: React.FC = () => {
                 <div className="space-y-3">
                   <div className="flex items-baseline justify-between gap-2">
                     <div>
-                      <span className="text-2xl font-bold text-white tabular-nums">
+                      <span className="text-2xl font-bold text-slate-950 tabular-nums">
                         {formatCurrency(currentMonthExpenses)}
                       </span>
-                      <span className="text-xs text-gray-400 ml-1.5">
+                      <span className="text-xs text-slate-600 ml-1.5">
                         of {formatCurrency(budgetGoal)}
                       </span>
                     </div>
                     <span
                       className={`text-xs font-semibold tabular-nums px-2 py-0.5 rounded-full ${
                         isOverBudget
-                          ? 'bg-rose-500/15 text-rose-300'
+                          ? 'bg-rose-500/15 text-rose-700'
                           : isNearBudget
-                          ? 'bg-amber-500/15 text-amber-300'
-                          : 'bg-emerald-500/15 text-emerald-300'
+                          ? 'bg-amber-500/15 text-amber-700'
+                          : 'bg-emerald-500/15 text-emerald-700'
                       }`}
                     >
                       {budgetPct.toFixed(0)}%
                     </span>
                   </div>
 
-                  <div className="w-full h-2.5 rounded-full bg-gray-800 overflow-hidden">
+                  <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all duration-300 ${
                         isOverBudget
@@ -473,10 +474,10 @@ const Dashboard: React.FC = () => {
                   <p
                     className={`text-xs font-medium ${
                       isOverBudget
-                        ? 'text-rose-400'
+                        ? 'text-rose-700'
                         : isNearBudget
-                        ? 'text-amber-300'
-                        : 'text-emerald-400'
+                        ? 'text-amber-700'
+                        : 'text-emerald-700'
                     }`}
                   >
                     {isOverBudget
@@ -487,10 +488,10 @@ const Dashboard: React.FC = () => {
                   </p>
                 </div>
               ) : (
-                <div className="rounded-xl bg-gray-950/70 border border-gray-800 p-4 flex items-center justify-between gap-3">
+                <div className="rounded-xl bg-white border border-slate-200 p-4 flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-medium text-gray-200">No monthly goal set</p>
-                    <p className="text-xs text-gray-400 mt-0.5">
+                    <p className="text-sm font-medium text-slate-800">No monthly goal set</p>
+                    <p className="text-xs text-slate-600 mt-0.5">
                       Set a target to track monthly burn and unlock tailored AI coaching.
                     </p>
                   </div>
@@ -512,7 +513,7 @@ const Dashboard: React.FC = () => {
                 action={
                   <Link
                     to="/insights"
-                    className="text-xs font-medium text-indigo-400 hover:text-indigo-300"
+                    className="text-xs font-medium text-indigo-700 hover:text-indigo-700"
                   >
                     See insights →
                   </Link>
@@ -526,7 +527,7 @@ const Dashboard: React.FC = () => {
                   <Skeleton className="h-8" />
                 </div>
               ) : topCategories.length === 0 ? (
-                <p className="text-xs text-gray-400 py-4 text-center">
+                <p className="text-xs text-slate-600 py-4 text-center">
                   No expenses recorded for {periodDescription.toLowerCase()}.
                 </p>
               ) : (
@@ -536,20 +537,20 @@ const Dashboard: React.FC = () => {
                     return (
                       <div key={item.category} className="space-y-1.5">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="flex items-center gap-2 font-medium text-gray-200">
+                          <span className="flex items-center gap-2 font-medium text-slate-800">
                             <span>{meta.icon}</span>
                             <span>{meta.label}</span>
                           </span>
-                          <span className="tabular-nums text-gray-300">
-                            <strong className="font-semibold text-white">
+                          <span className="tabular-nums text-slate-700">
+                            <strong className="font-semibold text-slate-950">
                               {formatCurrency(item.amount)}
                             </strong>{' '}
-                            <span className="text-gray-500">
+                            <span className="text-slate-500">
                               ({item.percentage.toFixed(0)}%)
                             </span>
                           </span>
                         </div>
-                        <div className="w-full h-1.5 rounded-full bg-gray-800 overflow-hidden">
+                        <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
                           <div
                             className="h-full rounded-full"
                             style={{

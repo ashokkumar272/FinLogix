@@ -15,9 +15,9 @@ function App() {
   return (
     <AuthProvider>
       <Router>
-        <div className="min-h-screen bg-gray-950 text-gray-100 dark flex flex-col">
+        <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
           <Navbar />
-          <main className="flex-1 pb-20 md:pb-8">
+          <main className="flex-1">
             <Routes>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/login" element={<Login />} />

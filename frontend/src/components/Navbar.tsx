@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { getInitials } from '../utils/format';
+import { Brand } from './Brand';
 import { buttonClass } from './ui';
 
 const NAV_ITEMS = [
@@ -102,21 +103,16 @@ const Navbar = () => {
 
   return (
     <>
-      <header className="sticky top-0 z-40 bg-gray-950/85 backdrop-blur-md border-b border-gray-800/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-40 bg-white backdrop-blur-md border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-[76px] flex items-center justify-between gap-4">
           {/* Brand */}
           <Link to="/dashboard" className="flex items-center gap-2.5 group">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-emerald-500 flex items-center justify-center text-white font-bold text-sm shadow-sm shadow-indigo-950">
-              F
-            </div>
-            <span className="text-lg font-bold tracking-tight text-white group-hover:text-indigo-300 transition-colors">
-              FinLogix
-            </span>
+            <Brand />
           </Link>
 
           {/* Desktop Primary Nav */}
           {isAuthenticated && (
-            <nav className="hidden md:flex items-center gap-1 bg-gray-900/90 border border-gray-800 rounded-xl p-1">
+            <nav className="hidden lg:flex items-center gap-2">
               {NAV_ITEMS.map((item) => (
                 <NavLink
                   key={item.to}
@@ -124,12 +120,12 @@ const Navbar = () => {
                   className={({ isActive }) =>
                     `px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
                       isActive
-                        ? 'bg-gray-800 text-white shadow-sm'
-                        : 'text-gray-400 hover:text-gray-100'
+                        ? 'bg-indigo-50 text-indigo-700'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`
                   }
                 >
-                  {item.label}
+                  {item.icon} {item.label}
                 </NavLink>
               ))}
             </nav>
@@ -142,7 +138,7 @@ const Navbar = () => {
                 <Link
                   to="/add-transaction"
                   state={{ from: originPath }}
-                  className={buttonClass('primary', 'sm', 'hidden sm:inline-flex !py-2 !px-3.5')}
+                  className={buttonClass('primary', 'sm', 'hidden lg:inline-flex !py-2 !px-3.5')}
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path
@@ -162,16 +158,16 @@ const Navbar = () => {
                     onClick={() => setMenuOpen((prev) => !prev)}
                     aria-expanded={menuOpen}
                     aria-haspopup="menu"
-                    className="flex items-center gap-2 p-1 pr-2.5 rounded-full bg-gray-900 hover:bg-gray-800 border border-gray-800 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
+                    className="flex items-center gap-2 p-1 pr-2.5 rounded-full bg-white hover:bg-slate-100 border border-slate-200 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
                   >
-                    <span className="w-7 h-7 rounded-full bg-indigo-600/30 border border-indigo-500/40 text-indigo-200 text-xs font-semibold flex items-center justify-center">
+                    <span className="w-7 h-7 rounded-full bg-indigo-50 border border-indigo-500/40 text-indigo-700 text-xs font-semibold flex items-center justify-center">
                       {getInitials(user?.name)}
                     </span>
-                    <span className="hidden sm:block text-xs font-medium text-gray-200 max-w-[110px] truncate">
+                    <span className="hidden sm:block text-xs font-medium text-slate-800 max-w-[110px] truncate">
                       {user?.name?.split(' ')[0] || 'Account'}
                     </span>
                     <svg
-                      className={`w-3.5 h-3.5 text-gray-400 transition-transform ${
+                      className={`w-3.5 h-3.5 text-slate-600 transition-transform ${
                         menuOpen ? 'rotate-180' : ''
                       }`}
                       fill="none"
@@ -190,23 +186,23 @@ const Navbar = () => {
                   {menuOpen && (
                     <div
                       role="menu"
-                      className="absolute right-0 mt-2 w-56 rounded-2xl bg-gray-900 border border-gray-800 shadow-2xl py-2 z-50"
+                      className="absolute right-0 mt-2 w-56 rounded-2xl bg-white border border-slate-200 shadow-2xl py-2 z-50"
                     >
-                      <div className="px-4 py-2.5 border-b border-gray-800">
-                        <p className="text-sm font-semibold text-white truncate">
+                      <div className="px-4 py-2.5 border-b border-slate-200">
+                        <p className="text-sm font-semibold text-slate-950 truncate">
                           {user?.name || 'User'}
                         </p>
-                        <p className="text-xs text-gray-400 truncate">{user?.email}</p>
+                        <p className="text-xs text-slate-600 truncate">{user?.email}</p>
                       </div>
 
                       <div className="py-1">
                         <Link
                           to="/profile"
                           role="menuitem"
-                          className="flex items-center gap-2.5 px-4 py-2 text-sm text-gray-300 hover:bg-gray-800 hover:text-white transition-colors"
+                          className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 hover:text-slate-950 transition-colors"
                         >
                           <svg
-                            className="w-4 h-4 text-gray-400"
+                            className="w-4 h-4 text-slate-600"
                             fill="none"
                             stroke="currentColor"
                             viewBox="0 0 24 24"
@@ -222,12 +218,12 @@ const Navbar = () => {
                         </Link>
                       </div>
 
-                      <div className="border-t border-gray-800 pt-1">
+                      <div className="border-t border-slate-200 pt-1">
                         <button
                           type="button"
                           role="menuitem"
                           onClick={handleLogout}
-                          className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-rose-400 hover:bg-rose-950/50 hover:text-rose-300 transition-colors"
+                          className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-rose-700 hover:bg-rose-50 hover:text-rose-700 transition-colors"
                         >
                           <svg
                             className="w-4 h-4"
@@ -267,14 +263,14 @@ const Navbar = () => {
       {isAuthenticated && (
         <nav
           aria-label="Mobile navigation"
-          className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-gray-950/95 backdrop-blur-md border-t border-gray-800 px-2 pb-1 pt-1.5"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white backdrop-blur-md border-t border-slate-200 px-2 pb-1 pt-1.5"
         >
           <div className="grid grid-cols-5 items-center max-w-md mx-auto">
             <NavLink
               to="/dashboard"
               className={({ isActive }) =>
                 `flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium transition-colors ${
-                  isActive ? 'text-indigo-400' : 'text-gray-400 hover:text-gray-200'
+                  isActive ? 'text-indigo-700' : 'text-slate-600 hover:text-slate-800'
                 }`
               }
             >
@@ -286,7 +282,7 @@ const Navbar = () => {
               to="/transactions"
               className={({ isActive }) =>
                 `flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium transition-colors ${
-                  isActive ? 'text-indigo-400' : 'text-gray-400 hover:text-gray-200'
+                  isActive ? 'text-indigo-700' : 'text-slate-600 hover:text-slate-800'
                 }`
               }
             >
@@ -299,7 +295,7 @@ const Navbar = () => {
                 to="/add-transaction"
                 state={{ from: originPath }}
                 aria-label="Add transaction"
-                className="w-11 h-11 -mt-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-950 flex items-center justify-center border border-indigo-400/40 transition-transform active:scale-95"
+                className="w-11 h-11 -mt-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-200 flex items-center justify-center border border-indigo-400/40 transition-transform active:scale-95"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
@@ -316,7 +312,7 @@ const Navbar = () => {
               to="/insights"
               className={({ isActive }) =>
                 `flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium transition-colors ${
-                  isActive ? 'text-indigo-400' : 'text-gray-400 hover:text-gray-200'
+                  isActive ? 'text-indigo-700' : 'text-slate-600 hover:text-slate-800'
                 }`
               }
             >
@@ -328,7 +324,7 @@ const Navbar = () => {
               to="/profile"
               className={({ isActive }) =>
                 `flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium transition-colors ${
-                  isActive ? 'text-indigo-400' : 'text-gray-400 hover:text-gray-200'
+                  isActive ? 'text-indigo-700' : 'text-slate-600 hover:text-slate-800'
                 }`
               }
             >

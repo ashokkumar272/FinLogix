@@ -104,7 +104,7 @@ const CategoryBreakdownSection: React.FC<{
       {
         data: sorted.map((item) => item.amount),
         backgroundColor: sorted.map((item) => getCategoryMeta(item.category).color),
-        borderColor: '#111827',
+        borderColor: '#fff',
         borderWidth: 2,
         hoverOffset: 4,
       },
@@ -140,7 +140,7 @@ const CategoryBreakdownSection: React.FC<{
           return (
             <div key={item.category} className="space-y-1">
               <div className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-2 font-medium text-gray-200">
+                <span className="flex items-center gap-2 font-medium text-slate-800">
                   <span
                     className="w-2.5 h-2.5 rounded-full flex-shrink-0"
                     style={{ backgroundColor: meta.color }}
@@ -148,14 +148,14 @@ const CategoryBreakdownSection: React.FC<{
                   <span>{meta.icon}</span>
                   <span>{meta.label}</span>
                 </span>
-                <span className="tabular-nums text-gray-300">
-                  <strong className="text-white font-semibold">
+                <span className="tabular-nums text-slate-700">
+                  <strong className="text-slate-950 font-semibold">
                     {formatCurrency(item.amount)}
                   </strong>{' '}
-                  <span className="text-gray-500">({item.percentage.toFixed(1)}%)</span>
+                  <span className="text-slate-500">({item.percentage.toFixed(1)}%)</span>
                 </span>
               </div>
-              <div className="w-full h-1.5 rounded-full bg-gray-800 overflow-hidden">
+              <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
                 <div
                   className="h-full rounded-full"
                   style={{
@@ -309,7 +309,7 @@ const Insights: React.FC = () => {
         position: 'top' as const,
         align: 'end' as const,
         labels: {
-          color: '#d1d5db',
+          color: '#475569',
           boxWidth: 10,
           boxHeight: 10,
           usePointStyle: true,
@@ -328,12 +328,12 @@ const Insights: React.FC = () => {
     scales: {
       x: {
         grid: { display: false },
-        ticks: { color: '#9ca3af', font: { size: 11 } },
+        ticks: { color: '#64748b', font: { size: 11 } },
       },
       y: {
-        grid: { color: 'rgba(55, 65, 81, 0.35)' },
+        grid: { color: 'rgba(55, 65, 81, 0.1)' },
         ticks: {
-          color: '#9ca3af',
+          color: '#64748b',
           font: { size: 11 },
           callback: (val: string | number) => formatCompactCurrency(Number(val)),
         },
@@ -437,12 +437,12 @@ const Insights: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950">
             Financial Insights
           </h1>
-          <p className="text-sm text-gray-400 mt-1">
+          <p className="text-sm text-slate-600 mt-1">
             Breakdowns and trends for{' '}
-            <span className="text-gray-200 font-medium">{periodDescription}</span>
+            <span className="text-slate-800 font-medium">{periodDescription}</span>
           </p>
         </div>
 
@@ -547,10 +547,10 @@ const Insights: React.FC = () => {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-gray-950/70 border border-gray-800">
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-white border border-slate-200">
                     <div>
-                      <p className="text-xs text-gray-400">Income change</p>
-                      <p className="text-xs text-gray-500 mt-0.5">
+                      <p className="text-xs text-slate-600">Income change</p>
+                      <p className="text-xs text-slate-500 mt-0.5">
                         {formatCurrency(momStats?.this_month?.income ?? 0)} vs.{' '}
                         {formatCurrency(momStats?.last_month?.income ?? 0)}
                       </p>
@@ -558,18 +558,18 @@ const Insights: React.FC = () => {
                     <span
                       className={`text-sm font-bold tabular-nums px-2.5 py-1 rounded-lg ${
                         incomeDelta >= 0
-                          ? 'bg-emerald-500/15 text-emerald-300'
-                          : 'bg-rose-500/15 text-rose-300'
+                          ? 'bg-emerald-500/15 text-emerald-700'
+                          : 'bg-rose-500/15 text-rose-700'
                       }`}
                     >
                       {formatPercent(incomeDelta)}
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-gray-950/70 border border-gray-800">
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-white border border-slate-200">
                     <div>
-                      <p className="text-xs text-gray-400">Expense change</p>
-                      <p className="text-xs text-gray-500 mt-0.5">
+                      <p className="text-xs text-slate-600">Expense change</p>
+                      <p className="text-xs text-slate-500 mt-0.5">
                         {formatCurrency(momStats?.this_month?.expenses ?? 0)} vs.{' '}
                         {formatCurrency(momStats?.last_month?.expenses ?? 0)}
                       </p>
@@ -577,8 +577,8 @@ const Insights: React.FC = () => {
                     <span
                       className={`text-sm font-bold tabular-nums px-2.5 py-1 rounded-lg ${
                         expenseDelta <= 0
-                          ? 'bg-emerald-500/15 text-emerald-300'
-                          : 'bg-rose-500/15 text-rose-300'
+                          ? 'bg-emerald-500/15 text-emerald-700'
+                          : 'bg-rose-500/15 text-rose-700'
                       }`}
                     >
                       {formatPercent(expenseDelta)}
@@ -601,36 +601,36 @@ const Insights: React.FC = () => {
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-xl bg-gray-950/70 border border-gray-800">
-                    <p className="text-[11px] uppercase tracking-wider text-gray-400">
+                  <div className="p-3 rounded-xl bg-white border border-slate-200">
+                    <p className="text-[11px] uppercase tracking-wider text-slate-600">
                       Top Expense
                     </p>
                     {topExpenseMeta ? (
                       <>
-                        <p className="text-sm font-semibold text-white mt-1 truncate">
+                        <p className="text-sm font-semibold text-slate-950 mt-1 truncate">
                           {topExpenseMeta.icon} {topExpenseMeta.label}
                         </p>
-                        <p className="text-xs text-rose-400 font-medium tabular-nums mt-0.5">
+                        <p className="text-xs text-rose-700 font-medium tabular-nums mt-0.5">
                           {formatCurrency(
                             rangeStats?.insights.highest_expense_amount ?? 0
                           )}
                         </p>
                       </>
                     ) : (
-                      <p className="text-sm text-gray-500 mt-1">None</p>
+                      <p className="text-sm text-slate-500 mt-1">None</p>
                     )}
                   </div>
 
-                  <div className="p-3 rounded-xl bg-gray-950/70 border border-gray-800">
-                    <p className="text-[11px] uppercase tracking-wider text-gray-400">
+                  <div className="p-3 rounded-xl bg-white border border-slate-200">
+                    <p className="text-[11px] uppercase tracking-wider text-slate-600">
                       Avg. Entry
                     </p>
-                    <p className="text-base font-bold text-white tabular-nums mt-1">
+                    <p className="text-base font-bold text-slate-950 tabular-nums mt-1">
                       {formatCurrency(
                         rangeStats?.insights.average_transaction_amount ?? 0
                       )}
                     </p>
-                    <p className="text-xs text-gray-500 mt-0.5">Per transaction</p>
+                    <p className="text-xs text-slate-500 mt-0.5">Per transaction</p>
                   </div>
                 </div>
               )}
@@ -642,22 +642,22 @@ const Insights: React.FC = () => {
         <Card className="p-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
             <div>
-              <h2 className="text-base font-semibold text-gray-100">
+              <h2 className="text-base font-semibold text-slate-900">
                 Year-to-Date Monthly Cash Flow
               </h2>
-              <p className="text-xs text-gray-400 mt-0.5">
+              <p className="text-xs text-slate-600 mt-0.5">
                 Monthly income vs. expenses through the current month
               </p>
             </div>
 
             {trendHighlights && (
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300">
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-700">
                   Best net: <strong>{trendHighlights.bestSavings.month_name}</strong> (
                   {formatNet(trendHighlights.bestSavings.balance)})
                 </span>
                 {trendHighlights.highestExpense.expenses > 0 && (
-                  <span className="px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300">
+                  <span className="px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-700">
                     Peak spend:{' '}
                     <strong>{trendHighlights.highestExpense.month_name}</strong> (
                     {formatCurrency(trendHighlights.highestExpense.expenses)})
@@ -706,7 +706,7 @@ const Insights: React.FC = () => {
                 !user?.budget_goal ? (
                   <Link
                     to="/profile#budget"
-                    className="text-xs font-medium text-indigo-400 hover:text-indigo-300"
+                    className="text-xs font-medium text-indigo-700 hover:text-indigo-700"
                   >
                     Set budget →
                   </Link>
@@ -721,7 +721,7 @@ const Insights: React.FC = () => {
                 <Skeleton className="h-16" />
               </div>
             ) : takeaways.length === 0 ? (
-              <p className="text-xs text-gray-400 py-4">
+              <p className="text-xs text-slate-600 py-4">
                 Add a few transactions to unlock tailored observations.
               </p>
             ) : (
@@ -729,17 +729,17 @@ const Insights: React.FC = () => {
                 {takeaways.map((item, idx) => {
                   const badgeStyles =
                     item.tone === 'good'
-                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                      ? 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30'
                       : item.tone === 'warn'
-                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                      : 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30';
+                      ? 'bg-amber-500/15 text-amber-700 border-amber-500/30'
+                      : 'bg-indigo-500/15 text-indigo-700 border-indigo-500/30';
                   const icon =
                     item.tone === 'good' ? '✓' : item.tone === 'warn' ? '!' : '💡';
 
                   return (
                     <div
                       key={idx}
-                      className="flex items-start gap-3 p-3.5 rounded-xl bg-gray-950/70 border border-gray-800"
+                      className="flex items-start gap-3 p-3.5 rounded-xl bg-white border border-slate-200"
                     >
                       <span
                         className={`w-6 h-6 rounded-lg border text-xs font-bold flex items-center justify-center flex-shrink-0 mt-0.5 ${badgeStyles}`}
@@ -747,10 +747,10 @@ const Insights: React.FC = () => {
                         {icon}
                       </span>
                       <div className="min-w-0">
-                        <p className="text-xs sm:text-sm font-semibold text-gray-100">
+                        <p className="text-xs sm:text-sm font-semibold text-slate-900">
                           {item.title}
                         </p>
-                        <p className="text-xs text-gray-400 mt-0.5 leading-relaxed">
+                        <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
                           {item.detail}
                         </p>
                       </div>

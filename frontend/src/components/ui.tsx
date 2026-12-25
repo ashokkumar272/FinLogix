@@ -17,14 +17,14 @@ export const buttonClass = (
 
   const variants: Record<ButtonVariant, string> = {
     primary:
-      'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm shadow-indigo-950/50 border border-indigo-500/40',
+      'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm shadow-indigo-200 border border-indigo-500/40',
     secondary:
-      'bg-gray-800 hover:bg-gray-700 text-gray-100 border border-gray-700',
+      'bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300',
     outline:
-      'bg-transparent hover:bg-gray-800/70 text-gray-200 border border-gray-700',
-    ghost: 'bg-transparent hover:bg-gray-800/70 text-gray-300 hover:text-white',
+      'bg-transparent hover:bg-slate-100 text-slate-800 border border-slate-300',
+    ghost: 'bg-transparent hover:bg-slate-100 text-slate-700 hover:text-slate-950',
     danger:
-      'bg-rose-600/15 hover:bg-rose-600/25 text-rose-300 border border-rose-500/30',
+      'bg-rose-600/15 hover:bg-rose-600/25 text-rose-700 border border-rose-500/30',
   };
 
   const sizes: Record<ButtonSize, string> = {
@@ -47,7 +47,7 @@ export const Card: React.FC<{
 }> = ({ children, className = '', id }) => (
   <div
     id={id}
-    className={`bg-gray-900/90 border border-gray-800 rounded-2xl shadow-sm ${className}`}
+    className={`bg-white border border-slate-200 rounded-2xl shadow-sm ${className}`}
   >
     {children}
   </div>
@@ -61,8 +61,8 @@ export const CardHeader: React.FC<{
 }> = ({ title, subtitle, action, className = '' }) => (
   <div className={`flex items-start justify-between gap-4 mb-5 ${className}`}>
     <div>
-      <h2 className="text-base font-semibold text-gray-100">{title}</h2>
-      {subtitle && <p className="text-xs text-gray-400 mt-0.5">{subtitle}</p>}
+      <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+      {subtitle && <p className="text-xs text-slate-600 mt-0.5">{subtitle}</p>}
     </div>
     {action && <div className="flex-shrink-0">{action}</div>}
   </div>
@@ -75,8 +75,8 @@ export const PageHeader: React.FC<{
 }> = ({ title, subtitle, actions }) => (
   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
     <div>
-      <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">{title}</h1>
-      {subtitle && <p className="text-sm text-gray-400 mt-1">{subtitle}</p>}
+      <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950">{title}</h1>
+      {subtitle && <p className="text-sm text-slate-600 mt-1">{subtitle}</p>}
     </div>
     {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
   </div>
@@ -97,32 +97,32 @@ export const StatCard: React.FC<{
   loading?: boolean;
 }> = ({ label, value, hint, tone = 'neutral', icon, loading }) => {
   const valueColor: Record<StatTone, string> = {
-    neutral: 'text-white',
-    income: 'text-emerald-400',
-    expense: 'text-rose-400',
-    brand: 'text-indigo-400',
+    neutral: 'text-slate-950',
+    income: 'text-emerald-700',
+    expense: 'text-rose-700',
+    brand: 'text-indigo-700',
   };
 
   const iconBg: Record<StatTone, string> = {
-    neutral: 'bg-gray-800 text-gray-300 border-gray-700',
-    income: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-    expense: 'bg-rose-500/10 text-rose-400 border-rose-500/20',
-    brand: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
+    neutral: 'bg-slate-100 text-slate-700 border-slate-300',
+    income: 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20',
+    expense: 'bg-rose-500/10 text-rose-700 border-rose-500/20',
+    brand: 'bg-indigo-500/10 text-indigo-700 border-indigo-500/20',
   };
 
   return (
-    <Card className="p-5">
+    <Card className={`stat stat-${tone} p-5`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-wider text-gray-400">{label}</p>
+          <p className="text-sm font-semibold text-slate-600">{label}</p>
           {loading ? (
-            <div className="h-8 w-32 bg-gray-800 rounded-lg animate-pulse mt-2" />
+            <div className="h-8 w-32 bg-slate-100 rounded-lg animate-pulse mt-2" />
           ) : (
-            <p className={`text-2xl sm:text-3xl font-bold tracking-tight mt-1.5 truncate ${valueColor[tone]}`}>
+            <p className={`text-2xl sm:text-3xl font-bold tracking-tight mt-1.5 break-words ${valueColor[tone]}`}>
               {value}
             </p>
           )}
-          {hint && <p className="text-xs text-gray-400 mt-1.5">{hint}</p>}
+          {hint && <p className="text-xs text-slate-600 mt-1.5">{hint}</p>}
         </div>
         {icon && (
           <div
@@ -161,7 +161,7 @@ export function Segmented<T extends string>({
 }) {
   return (
     <div
-      className={`inline-flex items-center p-1 rounded-xl bg-gray-900 border border-gray-800 ${
+      className={`inline-flex items-center p-1 rounded-xl bg-white border border-slate-200 ${
         fullWidth ? 'w-full' : ''
       }`}
     >
@@ -176,15 +176,15 @@ export function Segmented<T extends string>({
               size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-1.5 text-xs sm:text-sm'
             } font-medium rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
               active
-                ? 'bg-gray-800 text-white shadow-sm border border-gray-700/80'
-                : 'text-gray-400 hover:text-gray-200 border border-transparent'
+                ? 'bg-slate-100 text-slate-950 shadow-sm border border-slate-300'
+                : 'text-slate-600 hover:text-slate-800 border border-transparent'
             }`}
           >
             <span>{opt.label}</span>
             {typeof opt.count === 'number' && (
               <span
                 className={`text-[11px] px-1.5 py-0.2 rounded-full ${
-                  active ? 'bg-indigo-500/20 text-indigo-300' : 'bg-gray-800 text-gray-400'
+                  active ? 'bg-indigo-500/20 text-indigo-700' : 'bg-slate-100 text-slate-600'
                 }`}
               >
                 {opt.count}
@@ -209,9 +209,9 @@ export const Alert: React.FC<{
   className?: string;
 }> = ({ variant = 'error', message, onDismiss, action, className = '' }) => {
   const styles = {
-    error: 'bg-rose-950/60 border-rose-500/30 text-rose-200',
-    success: 'bg-emerald-950/60 border-emerald-500/30 text-emerald-200',
-    info: 'bg-indigo-950/60 border-indigo-500/30 text-indigo-200',
+    error: 'bg-rose-50 border-rose-500/30 text-rose-700',
+    success: 'bg-emerald-50 border-emerald-500/30 text-emerald-700',
+    info: 'bg-indigo-50 border-indigo-500/30 text-indigo-700',
   };
 
   return (
@@ -221,15 +221,15 @@ export const Alert: React.FC<{
     >
       <div className="flex items-center gap-2.5 min-w-0">
         {variant === 'success' ? (
-          <svg className="w-4 h-4 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className="w-4 h-4 text-emerald-700 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
           </svg>
         ) : variant === 'info' ? (
-          <svg className="w-4 h-4 text-indigo-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className="w-4 h-4 text-indigo-700 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
         ) : (
-          <svg className="w-4 h-4 text-rose-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className="w-4 h-4 text-rose-700 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
         )}
@@ -264,25 +264,25 @@ export const EmptyState: React.FC<{
 }> = ({ icon, title, description, action }) => (
   <div className="text-center py-10 px-4">
     {icon && (
-      <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-gray-800/80 border border-gray-700/70 flex items-center justify-center text-gray-400">
+      <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-slate-100 border border-slate-300 flex items-center justify-center text-slate-600">
         {icon}
       </div>
     )}
-    <h3 className="text-sm font-semibold text-gray-200">{title}</h3>
-    {description && <p className="text-xs text-gray-400 mt-1 max-w-sm mx-auto">{description}</p>}
+    <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
+    {description && <p className="text-xs text-slate-600 mt-1 max-w-sm mx-auto">{description}</p>}
     {action && <div className="mt-4 flex justify-center">{action}</div>}
   </div>
 );
 
 export const Skeleton: React.FC<{ className?: string }> = ({ className = 'h-6 w-full' }) => (
-  <div className={`bg-gray-800/90 rounded-xl animate-pulse ${className}`} />
+  <div className={`bg-slate-100 rounded-xl animate-pulse ${className}`} />
 );
 
 export const PageLoader: React.FC<{ label?: string }> = ({ label = 'Loading...' }) => (
   <div className="min-h-[60vh] flex items-center justify-center">
     <div className="flex flex-col items-center gap-3">
-      <div className="w-9 h-9 rounded-full border-2 border-gray-800 border-t-indigo-500 animate-spin" />
-      <p className="text-xs font-medium text-gray-400">{label}</p>
+      <div className="w-9 h-9 rounded-full border-2 border-slate-200 border-t-indigo-500 animate-spin" />
+      <p className="text-xs font-medium text-slate-600">{label}</p>
     </div>
   </div>
 );
