@@ -468,15 +468,15 @@ def get_transactions():
                 end_date_obj = end_date_obj + timedelta(days=1)
                 query = query.filter(
                     and_(
-                        Transaction.updated_at >= start_date_obj,
-                        Transaction.updated_at < end_date_obj
+                        Transaction.created_at >= start_date_obj,
+                        Transaction.created_at < end_date_obj
                     )
                 )
             except ValueError:
                 return jsonify({'error': 'Invalid date format. Use YYYY-MM-DD'}), 400
         
         # Get transactions ordered by date (newest first)
-        transactions = query.order_by(Transaction.updated_at.desc()).all()
+        transactions = query.order_by(Transaction.created_at.desc()).all()
         
         return jsonify({
             'transactions': [t.to_dict() for t in transactions]

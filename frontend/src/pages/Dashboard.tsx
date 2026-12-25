@@ -5,6 +5,7 @@ import { dashboardService, DashboardSummary } from '../services/dashboardService
 import { useAuth } from '../contexts/AuthContext';
 import PersonalizedAdvice from '../components/PersonalizedAdvice';
 import PeriodSelector from '../components/PeriodSelector';
+import WeeklyReview from '../components/WeeklyReview';
 import TransactionItem from '../components/TransactionItem';
 import {
   CustomRange,
@@ -301,6 +302,11 @@ const Dashboard: React.FC = () => {
             }
           />
         </div>
+
+        {process.env.REACT_APP_DASHBOARD_DESIGN !== 'original' &&
+          new URLSearchParams(window.location.search).get('design') !== 'original' && (
+          <WeeklyReview key={user?.id} refreshDashboard={handleManualRefresh} />
+        )}
 
         {/* Main 2-column grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
