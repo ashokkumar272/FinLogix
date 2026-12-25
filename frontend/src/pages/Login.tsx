@@ -1,3 +1,4 @@
+import { ArrowRight } from 'lucide-react';
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AuthLayout from '../components/AuthLayout';
@@ -57,15 +58,15 @@ const Login: React.FC = () => {
   return (
     <AuthLayout
       title="Welcome back"
-      subtitle="Sign in to view your dashboard and log transactions"
+      subtitle="Sign in to your FinLogix account to continue."
       footer={
         <>
           Don&apos;t have an account?{' '}
           <Link
             to="/register"
-            className="font-semibold text-indigo-400 hover:text-indigo-300"
+            className="font-semibold text-indigo-700 hover:text-indigo-700"
           >
-            Create one now
+            Create account
           </Link>
         </>
       }
@@ -116,7 +117,7 @@ const Login: React.FC = () => {
                 Signing in...
               </>
             ) : (
-              'Sign in'
+              <>Sign in <ArrowRight size={18} /></>
             )}
           </button>
         </div>

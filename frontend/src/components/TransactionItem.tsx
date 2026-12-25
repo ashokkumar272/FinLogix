@@ -96,12 +96,12 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
       }}
       className={`group flex items-center justify-between gap-3 ${
         compact ? 'px-3 py-2.5' : 'px-4 py-3.5'
-      } rounded-xl bg-gray-900/60 hover:bg-gray-800/80 border border-gray-800/80 hover:border-gray-700 transition-all cursor-pointer`}
+      } rounded-xl bg-white hover:bg-slate-100 border border-slate-200 hover:border-slate-300 transition-all cursor-pointer`}
     >
       {/* Left: Category icon + label + note */}
       <div className="flex items-center gap-3.5 min-w-0 flex-1">
         <div
-          className="w-10 h-10 rounded-xl flex items-center justify-center text-lg flex-shrink-0 border border-gray-800"
+          className="w-10 h-10 rounded-xl flex items-center justify-center text-lg flex-shrink-0 border border-slate-200"
           style={{ backgroundColor: `${meta.color}18` }}
           aria-hidden="true"
         >
@@ -110,26 +110,26 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <p className="text-sm font-medium text-gray-100 truncate">{meta.label}</p>
+            <p className="text-sm font-medium text-slate-900 truncate">{meta.label}</p>
             {transaction.audio_memo_filename && (
               <span
-                className="inline-flex items-center gap-1 text-[11px] text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 px-1.5 py-0.5 rounded-md"
+                className="inline-flex items-center gap-1 text-[11px] text-indigo-700 bg-indigo-500/10 border border-indigo-500/20 px-1.5 py-0.5 rounded-md"
                 title="Voice memo attached"
               >
                 🎙️
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2 text-xs text-gray-400 mt-0.5">
+          <div className="flex items-center gap-2 text-xs text-slate-600 mt-0.5">
             {transaction.notes ? (
               <>
-                <span className="truncate max-w-[220px] sm:max-w-xs text-gray-400">
+                <span className="truncate max-w-[220px] sm:max-w-xs text-slate-600">
                   {transaction.notes}
                 </span>
-                <span className="text-gray-600">•</span>
+                <span className="text-slate-500">•</span>
               </>
             ) : null}
-            <span className="flex-shrink-0 text-gray-500">{timeLabel}</span>
+            <span className="flex-shrink-0 text-slate-500">{timeLabel}</span>
           </div>
         </div>
       </div>
@@ -138,7 +138,7 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
       <div className="flex items-center gap-3 flex-shrink-0">
         <span
           className={`text-sm sm:text-base font-semibold tabular-nums ${
-            transaction.type === 'income' ? 'text-emerald-400' : 'text-rose-400'
+            transaction.type === 'income' ? 'text-emerald-700' : 'text-rose-700'
           }`}
         >
           {formatSignedAmount(transaction.amount, transaction.type)}
@@ -153,8 +153,8 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
                 title={isPlaying ? 'Pause voice memo' : 'Play voice memo'}
                 className={`p-1.5 rounded-lg transition-colors ${
                   isPlaying
-                    ? 'text-emerald-400 bg-emerald-500/15'
-                    : 'text-gray-500 hover:text-emerald-400 hover:bg-emerald-500/10'
+                    ? 'text-emerald-700 bg-emerald-500/15'
+                    : 'text-slate-500 hover:text-emerald-700 hover:bg-emerald-500/10'
                 }`}
               >
                 {isPlaying ? (
@@ -170,18 +170,18 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
             )}
 
             {confirmingDelete ? (
-              <div className="flex items-center gap-1 bg-rose-950/80 border border-rose-500/40 rounded-lg px-1.5 py-0.5">
+              <div className="flex items-center gap-1 bg-rose-50 border border-rose-500/40 rounded-lg px-1.5 py-0.5">
                 <button
                   type="button"
                   onClick={handleDeleteClick}
-                  className="text-xs font-medium text-rose-300 hover:text-white px-1.5 py-0.5"
+                  className="text-xs font-medium text-rose-700 hover:text-slate-950 px-1.5 py-0.5"
                 >
                   Delete
                 </button>
                 <button
                   type="button"
                   onClick={cancelDelete}
-                  className="text-xs text-gray-400 hover:text-gray-200 px-1 py-0.5"
+                  className="text-xs text-slate-600 hover:text-slate-800 px-1 py-0.5"
                 >
                   Cancel
                 </button>
@@ -192,7 +192,7 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
                   type="button"
                   onClick={handleEditClick}
                   title="Edit transaction"
-                  className="p-1.5 rounded-lg text-gray-500 hover:text-indigo-400 hover:bg-indigo-500/10 transition-colors"
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-700 hover:bg-indigo-500/10 transition-colors"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path
@@ -208,7 +208,7 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
                     type="button"
                     onClick={handleDeleteClick}
                     title="Delete transaction"
-                    className="p-1.5 rounded-lg text-gray-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-rose-700 hover:bg-rose-500/10 transition-colors"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path

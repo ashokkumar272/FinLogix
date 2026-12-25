@@ -266,7 +266,7 @@ const Transactions: React.FC = () => {
               {/* Search input */}
               <div className="relative flex-1 lg:max-w-xs">
                 <svg
-                  className="w-4 h-4 text-gray-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -283,18 +283,18 @@ const Transactions: React.FC = () => {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search notes or category..."
-                  className="w-full pl-9 pr-3 py-2 text-sm bg-gray-950/80 border border-gray-800 rounded-xl text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
+                  className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-gray-800/70">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-200">
               <div className="flex flex-wrap items-center gap-2.5">
                 <select
                   aria-label="Filter by category"
                   value={categoryFilter}
                   onChange={(e) => setCategoryFilter(e.target.value)}
-                  className="px-3 py-1.5 text-xs font-medium bg-gray-950/80 border border-gray-800 rounded-xl text-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
+                  className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
                 >
                   <option value="all">All categories</option>
                   {availableCategories.map((cat) => {
@@ -311,7 +311,7 @@ const Transactions: React.FC = () => {
                   aria-label="Filter by period"
                   value={periodFilter}
                   onChange={(e) => setPeriodFilter(e.target.value as ListPeriod)}
-                  className="px-3 py-1.5 text-xs font-medium bg-gray-950/80 border border-gray-800 rounded-xl text-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
+                  className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
                 >
                   <option value="all">All time</option>
                   <option value="this_month">This month</option>
@@ -324,7 +324,7 @@ const Transactions: React.FC = () => {
                   <button
                     type="button"
                     onClick={clearFilters}
-                    className="text-xs font-medium text-indigo-400 hover:text-indigo-300 px-2 py-1"
+                    className="text-xs font-medium text-indigo-700 hover:text-indigo-700 px-2 py-1"
                   >
                     Clear filters
                   </button>
@@ -333,23 +333,23 @@ const Transactions: React.FC = () => {
 
               {/* Filtered Summary Strip */}
               <div className="flex flex-wrap items-center gap-4 text-xs">
-                <span className="text-gray-400">
+                <span className="text-slate-600">
                   Income:{' '}
-                  <strong className="text-emerald-400 font-semibold tabular-nums">
+                  <strong className="text-emerald-700 font-semibold tabular-nums">
                     {formatCurrency(filteredTotals.income)}
                   </strong>
                 </span>
-                <span className="text-gray-400">
+                <span className="text-slate-600">
                   Expenses:{' '}
-                  <strong className="text-rose-400 font-semibold tabular-nums">
+                  <strong className="text-rose-700 font-semibold tabular-nums">
                     {formatCurrency(filteredTotals.expenses)}
                   </strong>
                 </span>
-                <span className="text-gray-400">
+                <span className="text-slate-600">
                   Net:{' '}
                   <strong
                     className={`font-semibold tabular-nums ${
-                      filteredTotals.net >= 0 ? 'text-gray-100' : 'text-rose-400'
+                      filteredTotals.net >= 0 ? 'text-slate-900' : 'text-rose-700'
                     }`}
                   >
                     {formatNet(filteredTotals.net)}

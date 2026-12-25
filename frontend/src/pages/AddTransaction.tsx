@@ -302,7 +302,7 @@ const AddTransaction: React.FC = () => {
             type="button"
             onClick={() => navigate(originPath)}
             aria-label="Go back"
-            className="p-2 rounded-xl bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-300 hover:text-white transition-colors"
+            className="p-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-slate-950 transition-colors"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path
@@ -314,10 +314,10 @@ const AddTransaction: React.FC = () => {
             </svg>
           </button>
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-white">
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-950">
               {mode === 'add' ? 'Add Transaction' : 'Edit Transaction'}
             </h1>
-            <p className="text-xs text-gray-400 mt-0.5">
+            <p className="text-xs text-slate-600 mt-0.5">
               {mode === 'add'
                 ? 'Log an expense or income in seconds'
                 : 'Update details or remove this transaction'}
@@ -328,20 +328,20 @@ const AddTransaction: React.FC = () => {
         {mode === 'edit' && transaction && (
           <div>
             {confirmDelete ? (
-              <div className="flex items-center gap-2 bg-rose-950/70 border border-rose-500/30 rounded-xl px-3 py-1.5">
-                <span className="text-xs text-rose-200">Delete?</span>
+              <div className="flex items-center gap-2 bg-rose-50 border border-rose-500/30 rounded-xl px-3 py-1.5">
+                <span className="text-xs text-rose-700">Delete?</span>
                 <button
                   type="button"
                   disabled={isSubmitting}
                   onClick={handleDeleteTransaction}
-                  className="text-xs font-semibold text-rose-300 hover:text-white"
+                  className="text-xs font-semibold text-rose-700 hover:text-slate-950"
                 >
                   Confirm
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(false)}
-                  className="text-xs text-gray-400 hover:text-gray-200"
+                  className="text-xs text-slate-600 hover:text-slate-800"
                 >
                   Cancel
                 </button>
@@ -389,7 +389,7 @@ const AddTransaction: React.FC = () => {
         <form onSubmit={handleSubmit} className="space-y-6" noValidate>
           {/* 1. Type selector */}
           <div>
-            <label className="block mb-2 text-xs font-medium text-gray-300">
+            <label className="block mb-2 text-xs font-medium text-slate-700">
               Transaction type
             </label>
             <div className="grid grid-cols-2 gap-3">
@@ -398,15 +398,15 @@ const AddTransaction: React.FC = () => {
                 onClick={() => setFormData((prev) => ({ ...prev, type: 'expense' }))}
                 className={`p-3.5 rounded-xl border text-left transition-all flex items-center gap-3 ${
                   formData.type === 'expense'
-                    ? 'border-rose-500/70 bg-rose-500/10 text-white shadow-sm'
-                    : 'border-gray-800 bg-gray-950/60 text-gray-400 hover:border-gray-700 hover:text-gray-200'
+                    ? 'border-rose-500/70 bg-rose-500/10 text-slate-950 shadow-sm'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-800'
                 }`}
               >
                 <span
                   className={`w-9 h-9 rounded-xl flex items-center justify-center ${
                     formData.type === 'expense'
-                      ? 'bg-rose-500/20 text-rose-300'
-                      : 'bg-gray-800 text-gray-400'
+                      ? 'bg-rose-500/20 text-rose-700'
+                      : 'bg-slate-100 text-slate-600'
                   }`}
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -420,7 +420,7 @@ const AddTransaction: React.FC = () => {
                 </span>
                 <div>
                   <div className="text-sm font-semibold">Expense</div>
-                  <div className="text-xs text-gray-400">Money spent</div>
+                  <div className="text-xs text-slate-600">Money spent</div>
                 </div>
               </button>
 
@@ -429,15 +429,15 @@ const AddTransaction: React.FC = () => {
                 onClick={() => setFormData((prev) => ({ ...prev, type: 'income' }))}
                 className={`p-3.5 rounded-xl border text-left transition-all flex items-center gap-3 ${
                   formData.type === 'income'
-                    ? 'border-emerald-500/70 bg-emerald-500/10 text-white shadow-sm'
-                    : 'border-gray-800 bg-gray-950/60 text-gray-400 hover:border-gray-700 hover:text-gray-200'
+                    ? 'border-emerald-500/70 bg-emerald-500/10 text-slate-950 shadow-sm'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-800'
                 }`}
               >
                 <span
                   className={`w-9 h-9 rounded-xl flex items-center justify-center ${
                     formData.type === 'income'
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'bg-gray-800 text-gray-400'
+                      ? 'bg-emerald-500/20 text-emerald-700'
+                      : 'bg-slate-100 text-slate-600'
                   }`}
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -451,7 +451,7 @@ const AddTransaction: React.FC = () => {
                 </span>
                 <div>
                   <div className="text-sm font-semibold">Income</div>
-                  <div className="text-xs text-gray-400">Money received</div>
+                  <div className="text-xs text-slate-600">Money received</div>
                 </div>
               </button>
             </div>
@@ -461,12 +461,12 @@ const AddTransaction: React.FC = () => {
           <div>
             <label
               htmlFor="amount"
-              className="block mb-1.5 text-xs font-medium text-gray-300"
+              className="block mb-1.5 text-xs font-medium text-slate-700"
             >
               Amount *
             </label>
             <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl font-semibold text-gray-400">
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl font-semibold text-slate-600">
                 $
               </span>
               <input
@@ -480,24 +480,24 @@ const AddTransaction: React.FC = () => {
                 placeholder="0.00"
                 step="0.01"
                 min="0"
-                className={`w-full pl-10 pr-4 py-3.5 text-2xl font-bold tabular-nums bg-gray-950/80 border ${
+                className={`w-full pl-10 pr-4 py-3.5 text-2xl font-bold tabular-nums bg-white border ${
                   fieldErrors.amount
                     ? 'border-rose-500/70 focus:ring-rose-500/50'
-                    : 'border-gray-800 focus:ring-indigo-500/60 focus:border-indigo-500'
-                } rounded-xl text-white placeholder-gray-600 focus:outline-none focus:ring-2 transition-all`}
+                    : 'border-slate-200 focus:ring-indigo-500/60 focus:border-indigo-500'
+                } rounded-xl text-slate-950 placeholder-slate-500 focus:outline-none focus:ring-2 transition-all`}
               />
             </div>
             {fieldErrors.amount && (
-              <p className="mt-1 text-xs text-rose-400">{fieldErrors.amount}</p>
+              <p className="mt-1 text-xs text-rose-700">{fieldErrors.amount}</p>
             )}
           </div>
 
           {/* 3. Category chips */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-medium text-gray-300">Category *</label>
+              <label className="text-xs font-medium text-slate-700">Category *</label>
               {fieldErrors.category && (
-                <span className="text-xs text-rose-400">{fieldErrors.category}</span>
+                <span className="text-xs text-rose-700">{fieldErrors.category}</span>
               )}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -516,8 +516,8 @@ const AddTransaction: React.FC = () => {
                     }}
                     className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left text-xs sm:text-sm font-medium transition-all ${
                       selected
-                        ? 'bg-indigo-600/20 border-indigo-500 text-white shadow-sm'
-                        : 'bg-gray-950/60 border-gray-800 text-gray-300 hover:border-gray-700 hover:bg-gray-800/60'
+                        ? 'bg-indigo-600/20 border-indigo-500 text-slate-950 shadow-sm'
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-100'
                     }`}
                   >
                     <span className="text-base flex-shrink-0">{meta.icon}</span>
@@ -552,9 +552,9 @@ const AddTransaction: React.FC = () => {
           <div>
             <label
               htmlFor="notes"
-              className="block mb-1.5 text-xs font-medium text-gray-300"
+              className="block mb-1.5 text-xs font-medium text-slate-700"
             >
-              Note <span className="text-gray-500">(optional)</span>
+              Note <span className="text-slate-500">(optional)</span>
             </label>
             <textarea
               id="notes"
@@ -563,22 +563,22 @@ const AddTransaction: React.FC = () => {
               value={formData.notes}
               onChange={handleFieldChange}
               placeholder="What was this for?"
-              className="w-full px-3.5 py-2.5 bg-gray-950/80 border border-gray-800 rounded-xl text-sm text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500 transition-all resize-none"
+              className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500 transition-all resize-none"
             />
           </div>
 
           {/* 6. Voice Memo */}
           <div>
-            <label className="block mb-1.5 text-xs font-medium text-gray-300">
-              Voice memo <span className="text-gray-500">(optional)</span>
+            <label className="block mb-1.5 text-xs font-medium text-slate-700">
+              Voice memo <span className="text-slate-500">(optional)</span>
             </label>
 
-            <div className="rounded-xl p-4 bg-gray-950/70 border border-gray-800 space-y-3">
+            <div className="rounded-xl p-4 bg-white border border-slate-200 space-y-3">
               {existingMemoFilename && !audioUrl && (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-800">
-                  <div className="text-xs text-gray-300">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200">
+                  <div className="text-xs text-slate-700">
                     🎙️ Existing voice memo attached.{' '}
-                    <span className="text-gray-500">
+                    <span className="text-slate-500">
                       Recording or uploading a new one will replace it.
                     </span>
                   </div>
@@ -625,7 +625,7 @@ const AddTransaction: React.FC = () => {
                       </>
                     ) : (
                       <>
-                        <svg className="w-4 h-4 text-indigo-400" fill="currentColor" viewBox="0 0 24 24">
+                        <svg className="w-4 h-4 text-indigo-700" fill="currentColor" viewBox="0 0 24 24">
                           <path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z" />
                         </svg>
                         Record memo
@@ -636,7 +636,7 @@ const AddTransaction: React.FC = () => {
                   {!isRecording && (
                     <label className={`${buttonClass('outline', 'sm')} cursor-pointer`}>
                       <svg
-                        className="w-4 h-4 text-gray-400"
+                        className="w-4 h-4 text-slate-600"
                         fill="none"
                         stroke="currentColor"
                         viewBox="0 0 24 24"
@@ -661,13 +661,13 @@ const AddTransaction: React.FC = () => {
               ) : (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-emerald-400">
+                    <span className="text-xs font-medium text-emerald-700">
                       ✓ Voice memo ready to save
                     </span>
                     <button
                       type="button"
                       onClick={clearNewAudio}
-                      className="text-xs text-rose-400 hover:text-rose-300 font-medium"
+                      className="text-xs text-rose-700 hover:text-rose-700 font-medium"
                     >
                       Remove
                     </button>
@@ -679,7 +679,7 @@ const AddTransaction: React.FC = () => {
           </div>
 
           {/* Actions */}
-          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-4 border-t border-gray-800">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-4 border-t border-slate-200">
             <button
               type="button"
               onClick={() => navigate(originPath)}

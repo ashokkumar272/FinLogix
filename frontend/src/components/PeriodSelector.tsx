@@ -33,8 +33,8 @@ const PeriodSelector: React.FC<PeriodSelectorProps> = ({
       </div>
 
       {value === 'custom' && (
-        <div className="flex flex-wrap items-center gap-2 bg-gray-900 border border-gray-800 rounded-xl px-3 py-2">
-          <label className="text-xs text-gray-400 flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2">
+          <label className="text-xs text-slate-600 flex items-center gap-1.5">
             <span>From</span>
             <input
               type="date"
@@ -42,10 +42,10 @@ const PeriodSelector: React.FC<PeriodSelectorProps> = ({
               onChange={(e) =>
                 onCustomRangeChange({ ...customRange, start: e.target.value })
               }
-              className="px-2.5 py-1 text-xs bg-gray-800 border border-gray-700 rounded-lg text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="px-2.5 py-1 text-xs bg-slate-100 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </label>
-          <label className="text-xs text-gray-400 flex items-center gap-1.5">
+          <label className="text-xs text-slate-600 flex items-center gap-1.5">
             <span>To</span>
             <input
               type="date"
@@ -53,11 +53,11 @@ const PeriodSelector: React.FC<PeriodSelectorProps> = ({
               onChange={(e) =>
                 onCustomRangeChange({ ...customRange, end: e.target.value })
               }
-              className="px-2.5 py-1 text-xs bg-gray-800 border border-gray-700 rounded-lg text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="px-2.5 py-1 text-xs bg-slate-100 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </label>
           {invalidRange && (
-            <span className="text-xs text-rose-400">Start date must be before end date</span>
+            <span className="text-xs text-rose-700">Start date must be before end date</span>
           )}
         </div>
       )}
